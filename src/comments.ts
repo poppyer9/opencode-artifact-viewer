@@ -1,4 +1,5 @@
 import { createSignal } from "solid-js"
+import { formatReviewFeedback } from "./reviewers.ts"
 
 export interface ArtifactComment {
   readonly id: string
@@ -14,6 +15,7 @@ export interface AddCommentInput {
   readonly entryPath: string
   readonly quote?: string
   readonly rawContent?: string
+  readonly lineLabel?: string
   readonly text: string
 }
 
@@ -79,9 +81,10 @@ export function resolveQuoteLineLabel(rawContent: string, quote: string): string
   return matchedLine !== undefined ? `line ${matchedLine}` : undefined
 }
 
-function sanitizeInlineQuote(quote: string): string {
-  const singleLine = quote.replace(/\s+/g, " ").trim()
-  return singleLine.length > 240 ? `${singleLine.slice(0, 239)}…` : singleLine
+/** Collapse whitespace to a single line and truncate with ellipsis when over `max` chars. */
+export function truncateInline(text: string, max = 240): string {
+  const singleLine = text.replace(/\s+/g, " ").trim()
+  return singleLine.length > max ? `${singleLine.slice(0, max - 1)}…` : singleLine
 }
 
 function formatBlockquote(text: string): string {
@@ -98,9 +101,7 @@ export function formatArtifactComments(
   comments: readonly ArtifactComment[],
 ): string {
   const count = comments.length
-  const lines: string[] = [
-    `Review feedback for artifact "${title}" (${primaryEntryPath}):`,
-    "",
+  const bodyLines: string[] = [
     `I've reviewed this artifact and have ${count} piece${count === 1 ? "" : "s"} of feedback:`,
   ]
 
@@ -114,14 +115,14 @@ export function formatArtifactComments(
       parts.push(`(${item.lineLabel})`)
     }
     if (item.quote) {
-      parts.push(`Feedback on: "${sanitizeInlineQuote(item.quote)}"`)
+      parts.push(`Feedback on: "${truncateInline(item.quote, 240)}"`)
     } else {
       parts.push("General feedback")
     }
-    lines.push("", parts.join(" "), formatBlockquote(item.text))
+    bodyLines.push("", parts.join(" "), formatBlockquote(item.text))
   }
 
-  return lines.join("\n")
+  return formatReviewFeedback(title, primaryEntryPath, bodyLines.join("\n"))
 }
 
 /** Reactive per-artifact comment queue shared between Viewer Panel opens. */
@@ -138,7 +139,8 @@ export function createCommentStore(): CommentStore {
       const text = input.text.trim()
       if (!text) return undefined
       const quote = input.quote?.trim() || undefined
-      const lineLabel = quote && input.rawContent ? resolveQuoteLineLabel(input.rawContent, quote) : undefined
+      const lineLabel =
+        input.lineLabel ?? (quote && input.rawContent ? resolveQuoteLineLabel(input.rawContent, quote) : undefined)
       const created: ArtifactComment = {
         id: `comment_${nextId++}`,
         artifactId: input.artifactId,

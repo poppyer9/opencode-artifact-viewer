@@ -242,7 +242,7 @@ export function ContentView(props: {
   readonly error?: string
   readonly rawMarkdown: boolean
   readonly onScrollRef?: (scroll: ScrollBoxRenderable | undefined) => void
-  readonly onSelectionChange?: (selectedText: string) => void
+  readonly onSelectionChange?: (selectedText: string | undefined) => void
 }) {
   const renderer = useRenderer()
   const colors = () => panelThemeColors(props.context)
@@ -262,9 +262,7 @@ export function ContentView(props: {
 
   const captureSelection = () => {
     const selected = renderer.getSelection()?.getSelectedText()?.trim()
-    if (selected) {
-      props.onSelectionChange?.(selected)
-    }
+    props.onSelectionChange?.(selected || undefined)
   }
 
   return (

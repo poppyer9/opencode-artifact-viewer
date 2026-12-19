@@ -6,6 +6,7 @@ import {
   createCommentStore,
   formatArtifactComments,
   resolveQuoteLineLabel,
+  truncateInline,
   type CommentStore,
 } from "./comments.ts"
 import { classifyContent, ContentView, isMarkdownEntry } from "./content-view.tsx"
@@ -49,19 +50,23 @@ export function ViewerPanel(props: {
   const [rawMarkdown, setRawMarkdown] = createSignal(false)
   const [collapsedArtifacts, setCollapsedArtifacts] = createSignal<Record<string, boolean>>({})
   const [treeCursor, setTreeCursor] = createSignal<TreeCursor | undefined>(undefined)
-  const [mode, setMode] = createSignal<"normal" | "compose" | "list" | "confirm-close">("normal")
+  type ComposeTarget = {
+    readonly artifactId: string
+    readonly entryPath: string
+    readonly rawContent: string
+    readonly quote?: string
+    readonly lineLabel?: string
+  }
+  type ViewerMode =
+    | { readonly kind: "normal" }
+    | { readonly kind: "compose"; readonly target: ComposeTarget }
+    | { readonly kind: "list" }
+    | { readonly kind: "confirm-close" }
+
+  const [viewerMode, setViewerMode] = createSignal<ViewerMode>({ kind: "normal" })
   const [pendingSelection, setPendingSelection] = createSignal<string | undefined>(undefined)
-  const [composeTarget, setComposeTarget] = createSignal<
-    | {
-        readonly artifactId: string
-        readonly entryPath: string
-        readonly rawContent: string
-        readonly quote?: string
-        readonly lineLabel?: string
-      }
-    | undefined
-  >(undefined)
   const [listCursor, setListCursor] = createSignal(0)
+  let sendingComments = false
   let contentScroll: ScrollBoxRenderable | undefined
   let commentInput: InputRenderable | undefined
 
@@ -222,16 +227,10 @@ export function ViewerPanel(props: {
     const nextKey = `${activeArtifact()?.id ?? ""}:${activeEntryPath() ?? ""}`
     if (prevTargetKey !== undefined && prevTargetKey !== nextKey) {
       setPendingSelection(undefined)
-      setMode("normal")
-      setComposeTarget(undefined)
+      setViewerMode({ kind: "normal" })
     }
     prevTargetKey = nextKey
   })
-
-  const truncateInline = (text: string, max = 72): string => {
-    const single = text.replace(/\s+/g, " ").trim()
-    return single.length > max ? `${single.slice(0, max - 1)}…` : single
-  }
 
   const openCommentComposer = () => {
     const resolved = resolveTextEntry("Inline comments")
@@ -239,38 +238,38 @@ export function ViewerPanel(props: {
     const liveSelection = renderer.getSelection()?.getSelectedText()?.trim()
     const quote = liveSelection || pendingSelection() || undefined
     const lineLabel = quote ? resolveQuoteLineLabel(resolved.text, quote) : undefined
-    setComposeTarget({
-      artifactId: resolved.artifact.id,
-      entryPath: resolved.entryPath,
-      rawContent: resolved.text,
-      quote,
-      lineLabel,
+    setViewerMode({
+      kind: "compose",
+      target: {
+        artifactId: resolved.artifact.id,
+        entryPath: resolved.entryPath,
+        rawContent: resolved.text,
+        quote,
+        lineLabel,
+      },
     })
-    setMode("compose")
     queueMicrotask(() => commentInput?.focus())
   }
 
   const submitComment = (value: string) => {
-    const target = composeTarget()
+    const current = viewerMode()
     const text = value.trim()
-    if (target && text) {
+    if (current.kind === "compose" && text) {
       comments.add({
-        artifactId: target.artifactId,
-        entryPath: target.entryPath,
-        quote: target.quote,
-        rawContent: target.rawContent,
+        artifactId: current.target.artifactId,
+        entryPath: current.target.entryPath,
+        quote: current.target.quote,
+        lineLabel: current.target.lineLabel,
         text,
       })
       setPendingSelection(undefined)
       renderer.clearSelection()
     }
-    setComposeTarget(undefined)
-    setMode("normal")
+    setViewerMode({ kind: "normal" })
   }
 
   const cancelCompose = () => {
-    setComposeTarget(undefined)
-    setMode("normal")
+    setViewerMode({ kind: "normal" })
   }
 
   const openCommentsList = () => {
@@ -280,14 +279,14 @@ export function ViewerPanel(props: {
       return
     }
     setListCursor((cur) => Math.max(0, Math.min(cur, list.length - 1)))
-    setMode("list")
+    setViewerMode({ kind: "list" })
   }
 
   const deleteSelectedComment = () => {
     const art = activeArtifact()
     const list = activeComments()
     if (!art || list.length === 0) {
-      setMode("normal")
+      setViewerMode({ kind: "normal" })
       return
     }
     const idx = Math.max(0, Math.min(listCursor(), list.length - 1))
@@ -297,7 +296,7 @@ export function ViewerPanel(props: {
     }
     const remaining = comments.list(art.id)
     if (remaining.length === 0) {
-      setMode("normal")
+      setViewerMode({ kind: "normal" })
       setListCursor(0)
     } else {
       setListCursor(Math.min(idx, remaining.length - 1))
@@ -305,12 +304,14 @@ export function ViewerPanel(props: {
   }
 
   const sendActiveComments = async (): Promise<boolean> => {
+    if (sendingComments) return false
     const art = activeArtifact()
     const list = activeComments()
     if (!art || list.length === 0) {
       props.context.ui.toast.show({ message: "No comments to send", variant: "info" })
       return false
     }
+    sendingComments = true
     const formatted = formatArtifactComments(art.title, art.entry, list)
     const sessionID = props.panel.sessionID || props.store.activeSessionID()
     try {
@@ -328,19 +329,21 @@ export function ViewerPanel(props: {
       if (!delivered) return false
       comments.clear(art.id)
       setPendingSelection(undefined)
-      setMode("normal")
+      setViewerMode({ kind: "normal" })
       props.panel.close()
       return true
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       props.context.ui.toast.show({ message: `Failed to send feedback: ${message}`, variant: "error" })
       return false
+    } finally {
+      sendingComments = false
     }
   }
 
   const requestClose = () => {
     if (activeComments().length > 0) {
-      setMode("confirm-close")
+      setViewerMode({ kind: "confirm-close" })
       return
     }
     props.panel.close()
@@ -455,7 +458,7 @@ export function ViewerPanel(props: {
     )
 
   props.context.keymap.layer(() => {
-    const currentMode = mode()
+    const currentMode = viewerMode().kind
     if (currentMode === "compose") {
       return {
         mode: "global",
@@ -504,7 +507,7 @@ export function ViewerPanel(props: {
           {
             bind: "escape,shift+c,q",
             title: "Close comments list",
-            run: () => setMode("normal"),
+            run: () => setViewerMode({ kind: "normal" }),
           },
         ],
       }
@@ -515,24 +518,24 @@ export function ViewerPanel(props: {
         enabled: () => props.panel.focused,
         commands: [
           {
-            bind: "return,y",
+            bind: "return,y,shift+y",
             title: "Send unsent comments and close",
             run: async () => {
               await sendActiveComments()
             },
           },
           {
-            bind: "n",
+            bind: "n,shift+n",
             title: "Close without sending comments",
             run: () => {
-              setMode("normal")
+              setViewerMode({ kind: "normal" })
               props.panel.close()
             },
           },
           {
             bind: "escape",
             title: "Cancel close",
-            run: () => setMode("normal"),
+            run: () => setViewerMode({ kind: "normal" }),
           },
         ],
       }
@@ -740,7 +743,12 @@ export function ViewerPanel(props: {
           />
         </Show>
       </box>
-      <Show when={mode() === "compose" && composeTarget()}>
+      <Show
+        when={(() => {
+          const current = viewerMode()
+          return current.kind === "compose" ? current.target : undefined
+        })()}
+      >
         {(target) => (
           <box
             flexShrink={0}
@@ -756,7 +764,7 @@ export function ViewerPanel(props: {
             <box flexDirection="row" justifyContent="space-between" gap={2}>
               <text fg={colors().accent} attributes={TextAttributes.BOLD} wrapMode="none" truncate>
                 {target().quote
-                  ? `On: "${truncateInline(target().quote!)}"${target().lineLabel ? ` (${target().lineLabel})` : ""}`
+                  ? `On: "${truncateInline(target().quote!, 72)}"${target().lineLabel ? ` (${target().lineLabel})` : ""}`
                   : `General comment on ${target().entryPath}`}
               </text>
               <text fg={colors().textFaint} wrapMode="none">
@@ -780,7 +788,7 @@ export function ViewerPanel(props: {
           </box>
         )}
       </Show>
-      <Show when={mode() === "list"}>
+      <Show when={viewerMode().kind === "list"}>
         <box
           flexShrink={0}
           flexDirection="column"
@@ -800,30 +808,37 @@ export function ViewerPanel(props: {
               j/k select · d delete · S send · Esc back
             </text>
           </box>
-          <For each={activeComments()}>
-            {(item, idx) => {
-              const selected = () => idx() === Math.min(listCursor(), activeComments().length - 1)
-              const prefix = () => {
-                const parts: string[] = [`${idx() + 1}.`]
-                if (item.lineLabel) parts.push(`(${item.lineLabel})`)
-                if (item.quote) parts.push(`"${truncateInline(item.quote, 32)}"`)
-                return parts.join(" ")
-              }
-              return (
-                <text
-                  fg={selected() ? colors().textBase : colors().textMuted}
-                  bg={selected() ? colors().bgSelection : undefined}
-                  wrapMode="none"
-                  truncate
-                >
-                  {`${selected() ? "▸" : " "} ${prefix()} → ${truncateInline(item.text, 48)}`}
-                </text>
-              )
-            }}
-          </For>
+          <scrollbox maxHeight={6}>
+            <box flexDirection="column">
+              <For each={activeComments()}>
+                {(item, idx) => {
+                  const selected = () => idx() === Math.min(listCursor(), activeComments().length - 1)
+                  const prefix = () => {
+                    const parts: string[] = [`${idx() + 1}.`]
+                    if (item.entryPath && item.entryPath !== activeArtifact()?.entry) {
+                      parts.push(`[${item.entryPath}]`)
+                    }
+                    if (item.lineLabel) parts.push(`(${item.lineLabel})`)
+                    if (item.quote) parts.push(`"${truncateInline(item.quote, 32)}"`)
+                    return parts.join(" ")
+                  }
+                  return (
+                    <text
+                      fg={selected() ? colors().textBase : colors().textMuted}
+                      bg={selected() ? colors().bgSelection : undefined}
+                      wrapMode="none"
+                      truncate
+                    >
+                      {`${selected() ? "▸" : " "} ${prefix()} → ${truncateInline(item.text, 48)}`}
+                    </text>
+                  )
+                }}
+              </For>
+            </box>
+          </scrollbox>
         </box>
       </Show>
-      <Show when={mode() === "confirm-close"}>
+      <Show when={viewerMode().kind === "confirm-close"}>
         <box
           flexShrink={0}
           flexDirection="row"

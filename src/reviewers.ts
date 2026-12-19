@@ -334,7 +334,7 @@ export interface FeedbackDeliveryInput {
   readonly renderer?: PluginContext["renderer"]
 }
 
-function formatReviewFeedback(title: string, entryPath: string, feedback: string): string {
+export function formatReviewFeedback(title: string, entryPath: string, feedback: string): string {
   return `Review feedback for artifact "${title}" (${entryPath}):\n\n${feedback}`
 }
 

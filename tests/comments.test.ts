@@ -379,7 +379,7 @@ describe("ViewerPanel inline comments (Plugin.Context seam)", () => {
     await view.mockInput.pressEnter()
     await waitForRendered(view, (f) => f.includes("2 comments"))
 
-    // Open comments drawer with shift+c and delete first comment with d
+    // Open comments overlay with shift+c and delete first comment with d
     await fake.triggerKey("shift+c")
     const listFrame = await waitForRendered(
       view,
@@ -391,21 +391,21 @@ describe("ViewerPanel inline comments (Plugin.Context seam)", () => {
     await fake.triggerKey("escape")
     await waitForRendered(view, (f) => f.includes("1 comment"))
 
-    // Press q -> n closes without sending (keeps draft)
+    // Press q -> shift+n closes without sending (keeps draft)
     await fake.triggerKey("q")
     await waitForRendered(view, (f) => f.includes("[Y/n]"))
-    await fake.triggerKey("n")
+    await fake.triggerKey("shift+n")
     await view.renderOnce()
     await view.waitFor(() => fake.panelInput() === undefined)
     expect(copied.length).toBe(0)
     expect(fake.prompts.length).toBe(0)
 
-    // Re-open Spec -> 1 draft remains -> q + y copies to clipboard (feedbackMode='clipboard') and closes
+    // Re-open Spec -> 1 draft remains -> q + shift+y copies to clipboard (feedbackMode='clipboard') and closes
     await openCmd.run("Spec")
     await waitForRendered(view, (f) => f.includes("1 comment"))
     await fake.triggerKey("q")
     await waitForRendered(view, (f) => f.includes("[Y/n]"))
-    await fake.triggerKey("y")
+    await fake.triggerKey("shift+y")
     await view.renderOnce()
     await view.waitFor(() => fake.panelInput() === undefined)
     expect(copied.length).toBe(1)
@@ -418,6 +418,64 @@ describe("ViewerPanel inline comments (Plugin.Context seam)", () => {
     await fake.triggerKey("c")
     await view.renderOnce()
     expect(fake.toasts.some((t) => t.message.includes("only supports text"))).toBe(true)
+
+    await view.dispose()
+    await cleanup?.()
+  })
+
+  test("clears stale mouse selection on plain click and guards against duplicate concurrent sends", async () => {
+    const plan = artifact({
+      id: "art_race",
+      title: "Race Plan",
+      entry: "race.md",
+      time: { created: 10, updated: 200 },
+    })
+    const fake = createFakeContext({
+      sessionID: "ses_root",
+      artifacts: [plan],
+      contents: {
+        art_race: { info: plan, files: { "race.md": "Alpha beta gamma" } },
+      },
+    })
+    // Hold session.prompt open briefly to verify concurrent shift+s triggers do not double-send.
+    let releasePrompt!: () => void
+    const origPrompt = fake.context.client.session.prompt
+    ;(fake.context.client.session as { prompt: typeof origPrompt }).prompt = async (input) => {
+      await new Promise<void>((resolve) => {
+        releasePrompt = resolve
+      })
+      return origPrompt(input)
+    }
+
+    const cleanup = await plugin.setup(fake.context)
+    const view = await mountViewerHost(fake)
+    await fake.getCommands().find((c) => c.id === "artifacts.open")!.run("")
+    const frame = await waitForRendered(view, (f) => f.includes("Alpha beta gamma"))
+
+    // Drag-select "beta", then plain-click to deselect -> pressing c opens General comment (not stale "beta")
+    const lines = frame.split("\n")
+    const row = lines.findIndex((line) => line.includes("Alpha beta gamma"))
+    const startX = lines[row]!.indexOf("beta")
+    await view.mockMouse.drag(startX, row, startX + 3, row)
+    await waitForRendered(view, (f) => f.includes("Selection ready"))
+    await view.mockMouse.click(2, row + 2)
+    await waitForRendered(view, (f) => !f.includes("Selection ready"))
+
+    await fake.triggerKey("c")
+    await waitForRendered(view, (f) => f.includes("General comment"))
+    await view.mockInput.typeText("Only once")
+    await view.mockInput.pressEnter()
+    await waitForRendered(view, (f) => f.includes("1 comment"))
+
+    // Trigger shift+s twice concurrently before prompt resolves
+    const firstSend = fake.triggerKey("shift+s")
+    const secondSend = fake.triggerKey("shift+s")
+    releasePrompt()
+    await Promise.all([firstSend, secondSend])
+    await view.renderOnce()
+    await view.waitFor(() => fake.panelInput() === undefined)
+
+    expect(fake.prompts.length).toBe(1)
 
     await view.dispose()
     await cleanup?.()
