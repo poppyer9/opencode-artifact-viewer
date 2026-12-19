@@ -54,7 +54,6 @@ export interface BrowserOpenInput {
   readonly url: string
   readonly client: PluginClient
   readonly toast: { readonly show: (options: ToastOptions) => void }
-  readonly onStatus?: (status: string | undefined) => void
 }
 
 export interface EditorOpenInput {
@@ -388,7 +387,7 @@ export async function reviewWithPlannotator(input: PlannotatorReviewInput, deps:
           const trimmed = line.trim()
           if (trimmed.startsWith(PLANNOTATOR_READY_PREFIX)) {
             readyUrl = trimmed.slice(PLANNOTATOR_READY_PREFIX.length).trim() || undefined
-            input.onStatus?.(readyUrl ? `Plannotator in browser (${readyUrl})` : "Plannotator in browser")
+            input.onStatus?.(readyUrl ? `Plannotator ready · ${readyUrl}` : "Plannotator ready")
             return
           }
           if (trimmed.includes(PLANNOTATOR_BROWSER_FAILED)) {
@@ -442,15 +441,12 @@ export async function reviewWithPlannotator(input: PlannotatorReviewInput, deps:
 /** Resolve an Artifact URL against the OpenCode server baseUrl and open it in the browser. */
 export async function openInBrowser(input: BrowserOpenInput, deps: ReviewerDeps = {}): Promise<void> {
   const opener = deps.openUrl ?? defaultOpenUrl
-  input.onStatus?.("Opening in browser…")
   try {
     const resolved = await resolveBrowserUrl(input.url, input.client)
     await opener(resolved)
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     input.toast.show({ message: `Failed to open browser: ${message}`, variant: "error" })
-  } finally {
-    input.onStatus?.(undefined)
   }
 }
 

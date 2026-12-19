@@ -228,13 +228,11 @@ export function ViewerPanel(props: {
   const launchBrowser = () => {
     const art = activeArtifact()
     if (!art) return
-    const statusKey = `browser:${art.id}`
     void openInBrowser(
       {
         url: art.url,
         client: props.context.client,
         toast: props.context.ui.toast,
-        onStatus: (status) => reviewerStatus.set(statusKey, status),
       },
       props.reviewerDeps,
     )
@@ -367,14 +365,7 @@ export function ViewerPanel(props: {
     return Boolean(art && entry && entry !== art.title)
   }
 
-  const footerStatus = createMemo(() => {
-    const active = reviewerStatus.text()
-    if (active) return { text: active, fg: colors().accent, bold: true }
-    const err = props.store.error()
-    if (err) return { text: `Error: ${err}`, fg: colors().warning, bold: false }
-    if (props.store.loading()) return { text: "Loading artifact…", fg: colors().textMuted, bold: false }
-    return { text: "", fg: colors().textFaint, bold: false }
-  })
+  const footerStatus = () => reviewerStatus.text() ?? ""
 
   return (
     <box width="100%" height="100%" flexDirection="column" backgroundColor={colors().bgBase}>
@@ -455,17 +446,18 @@ export function ViewerPanel(props: {
         border={["top"]}
         borderColor={colors().border}
       >
-        <box flexGrow={1} flexShrink={footerStatus().text ? 1 : 0} minWidth={0}>
+        <box flexGrow={1} flexShrink={footerStatus() ? 1 : 0} minWidth={0}>
           <text
-            fg={footerStatus().fg}
-            attributes={footerStatus().bold ? TextAttributes.BOLD : 0}
+            fg={colors().accent}
+            attributes={footerStatus() ? TextAttributes.BOLD : 0}
             wrapMode="none"
             truncate
           >
-            {footerStatus().text}
+            {footerStatus()}
           </text>
         </box>
-        <box flexShrink={footerStatus().text ? 100 : 0} minWidth={0}>
+        {/* Give active status shrink priority over trailing shortcut hints on narrow terminals. */}
+        <box flexShrink={footerStatus() ? 100 : 1} minWidth={0}>
           <text fg={colors().textFaint} wrapMode="none" truncate>
             {hintText()}
           </text>

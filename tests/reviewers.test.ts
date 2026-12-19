@@ -435,7 +435,7 @@ describe("reviewWithPlannotator", () => {
 
     expect(statuses).toEqual([
       "Starting plannotator…",
-      "Plannotator in browser (http://127.0.0.1:45678)",
+      "Plannotator ready · http://127.0.0.1:45678",
       undefined,
     ])
     expect(fake.toasts).toEqual([{ message: "Approved Live Plan", variant: "info" }])
@@ -863,20 +863,20 @@ describe("ViewerPanel external reviewer wiring (Plugin.Context seam)", () => {
     expect(startingFooter).toContain("o: plannotator")
 
     emitStderrLine?.("  Plannotator session ready: http://127.0.0.1:51234")
-    const readyFrame = await waitForRendered(view, (f) => f.includes("Plannotator in browser (http://127.0.0.1:51234)"))
+    const readyFrame = await waitForRendered(view, (f) => f.includes("Plannotator ready · http://127.0.0.1:51234"))
     const readyFooter = readyFrame.trimEnd().split("\n").at(-1)!
-    expect(readyFooter).toContain("Plannotator in browser (http://127.0.0.1:51234)")
+    expect(readyFooter).toContain("Plannotator ready · http://127.0.0.1:51234")
     expect(readyFooter).toContain("o: plannotator")
 
     // Closing and reopening panel while plannotator is running preserves the live status
     await fake.triggerKey("escape")
     await view.waitFor(() => fake.panelInput() === undefined)
     await openCmd.run("")
-    const reopenedFrame = await waitForRendered(view, (f) => f.includes("Plannotator in browser (http://127.0.0.1:51234)"))
-    expect(reopenedFrame.trimEnd().split("\n").at(-1)).toContain("Plannotator in browser (http://127.0.0.1:51234)")
+    const reopenedFrame = await waitForRendered(view, (f) => f.includes("Plannotator ready · http://127.0.0.1:51234"))
+    expect(reopenedFrame.trimEnd().split("\n").at(-1)).toContain("Plannotator ready · http://127.0.0.1:51234")
 
     resolveRun({ exitCode: 0, stdout: JSON.stringify({ decision: "approved" }), stderr: "" })
-    const doneFrame = await waitForRendered(view, (f) => !f.includes("Plannotator in browser"))
+    const doneFrame = await waitForRendered(view, (f) => !f.includes("Plannotator ready"))
     expect(doneFrame.trimEnd().split("\n").at(-1)).toContain("Esc/q")
 
     await view.dispose()

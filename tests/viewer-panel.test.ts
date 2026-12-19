@@ -537,4 +537,26 @@ describe("Viewer Panel (session.panel)", () => {
     await view.dispose()
     await cleanup?.()
   })
+
+  test("truncates bottom shortcut hints cleanly on narrow terminals when idle", async () => {
+    const plan = artifact({ id: "art_narrow", title: "Plan", entry: "plan.md" })
+    const fake = createFakeContext({
+      sessionID: "ses_root",
+      artifacts: [plan],
+      contents: { art_narrow: { info: plan, files: { "plan.md": "Body" } } },
+    })
+    const cleanup = await plugin.setup(fake.context, { which: () => "/usr/bin/plannotator" })
+    const view = await mountViewerHost(fake, { width: 55, height: 12 })
+
+    await fake.getCommands().find((c) => c.id === "artifacts.open")!.run("")
+    const frame = await waitForRendered(view, (f) => f.includes("o: plannotator"))
+    const footer = frame.trimEnd().split("\n").at(-1)!
+    expect(footer.length).toBeLessThanOrEqual(55)
+    expect(footer).toContain("o: plannotator")
+    expect(footer).toContain("...")
+    expect(footer).toContain("Esc/q")
+
+    await view.dispose()
+    await cleanup?.()
+  })
 })
