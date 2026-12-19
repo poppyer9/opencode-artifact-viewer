@@ -21,6 +21,7 @@ export interface FakeContextOptions {
   readonly contents?: Record<string, ArtifactContent>
   readonly binaryViews?: Record<string, Uint8Array>
   readonly baseUrl?: string
+  readonly panelWidth?: number
 }
 
 export interface FakeContextHandle {
@@ -43,6 +44,7 @@ export interface FakeContextHandle {
   setActiveSession(sessionID: string): void
   setRoute(route: Route): void
   setPanelFocused(focused: boolean): void
+  setPanelWidth(width: number): void
   emitEvent(type: string, event?: unknown): void
   getCommands(): KeymapCommand[]
   triggerKey(key: string): Promise<void>
@@ -124,6 +126,7 @@ export function createFakeContext(init: FakeContextOptions = {}): FakeContextHan
     { readonly name: string; readonly sessionID: string; readonly presentation: PanelPresentation } | undefined
   >(undefined)
   const [panelFocused, setPanelFocused] = createSignal(true)
+  const [panelWidth, setPanelWidth] = createSignal(init.panelWidth ?? 120)
 
   const resolveRoot = (sessionID: string): string => sessionRoots.get(sessionID) ?? sessionID
 
@@ -306,6 +309,9 @@ export function createFakeContext(init: FakeContextOptions = {}): FakeContextHan
     setPanelFocused(focused) {
       setPanelFocused(focused)
     },
+    setPanelWidth(width) {
+      setPanelWidth(width)
+    },
     emitEvent(type, event = { type, data: {} }) {
       const set = listeners.get(type)
       if (!set) return
@@ -338,7 +344,9 @@ export function createFakeContext(init: FakeContextOptions = {}): FakeContextHan
         get sessionID() {
           return panelState()?.sessionID ?? cur.sessionID
         },
-        width: 120,
+        get width() {
+          return panelWidth()
+        },
         get presentation() {
           return panelState()?.presentation ?? cur.presentation
         },

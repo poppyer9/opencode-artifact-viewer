@@ -18,6 +18,10 @@ import { providerLabel } from "./tree.ts"
 import { flattenTreeRows, TreeView, type TreeCursor, type TreeRow } from "./tree-view.tsx"
 import type { ArtifactInfo, ArtifactsPluginOptions, PanelInput, PluginContext } from "./types.ts"
 
+const FOOTER_PADDING_X = 2
+const FOOTER_GAP = 2
+const HINT_SEPARATOR = "  "
+
 /** Fullscreen `session.panel` Viewer Panel (`[ Viewer (left) | Tree (right) ]`). */
 export function ViewerPanel(props: {
   readonly context: PluginContext
@@ -275,7 +279,10 @@ export function ViewerPanel(props: {
   })
 
   const hintWidth = () =>
-    hintItems().reduce((sum, item, index) => sum + (index > 0 ? 2 : 0) + item.key.length + 1 + item.label.length, 0)
+    hintItems().reduce(
+      (sum, item, index) => sum + (index > 0 ? HINT_SEPARATOR.length : 0) + item.key.length + 1 + item.label.length,
+      0,
+    )
 
   props.context.keymap.layer(() => ({
     mode: "global",
@@ -382,7 +389,8 @@ export function ViewerPanel(props: {
   const versionLabel = `v${PLUGIN_VERSION}`
   const footerStatus = () => reviewerStatus.text() ?? ""
   // Only show the idle version when it fits without clipping or squeezing hints.
-  const idleVersion = () => (props.panel.width >= hintWidth() + versionLabel.length + 6 ? versionLabel : "")
+  const idleVersion = () =>
+    props.panel.width >= hintWidth() + versionLabel.length + FOOTER_PADDING_X * 2 + FOOTER_GAP ? versionLabel : ""
   const footerLeftText = () => footerStatus() || idleVersion()
 
   return (
@@ -458,9 +466,9 @@ export function ViewerPanel(props: {
         height={2}
         flexShrink={0}
         flexDirection="row"
-        paddingLeft={2}
-        paddingRight={2}
-        gap={2}
+        paddingLeft={FOOTER_PADDING_X}
+        paddingRight={FOOTER_PADDING_X}
+        gap={footerLeftText() ? FOOTER_GAP : 0}
         border={["top"]}
         borderColor={colors().border}
       >
@@ -481,7 +489,7 @@ export function ViewerPanel(props: {
               {(item, index) => (
                 <>
                   <Show when={index() > 0}>
-                    <span style={{ fg: colors().textFaint }}>{"  "}</span>
+                    <span style={{ fg: colors().textFaint }}>{HINT_SEPARATOR}</span>
                   </Show>
                   <span style={{ fg: colors().textMuted }}>
                     <b>{item.key}</b>

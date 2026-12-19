@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
+import { TextAttributes } from "@opentui/core"
 import { testRender } from "@opentui/solid"
 import plugin from "../src/plugin.tsx"
 import type { ArtifactInfo } from "../src/types.ts"
@@ -39,6 +40,7 @@ const artifact = (over: Partial<ArtifactInfo> & { id: string }): ArtifactInfo =>
 })
 
 async function mountViewerHost(fake: ReturnType<typeof createFakeContext>, size = { width: 100, height: 24 }) {
+  fake.setPanelWidth(size.width)
   const appSlot = fake.slots.get("app")?.[0]
   const panelSlot = fake.slots.get("session.panel")?.[0]
   expect(appSlot).toBeDefined()
@@ -566,39 +568,50 @@ describe("Viewer Panel (session.panel)", () => {
 
   test("shows idle plugin version in bottom-left footer when wide enough and hides it when squeezed", async () => {
     const plan = artifact({ id: "art_ver", title: "Plan", entry: "plan.md" })
-    const fake = createFakeContext({
-      sessionID: "ses_root",
-      artifacts: [plan],
-      contents: { art_ver: { info: plan, files: { "plan.md": "Body" } } },
-    })
 
-    // 100 cols: 82 (hints) + 6 (v0.1.0) + 6 (padding/gap) = 94 <= 100 -> shows full version
-    const cleanupWide = await plugin.setup(fake.context, { which: () => "/usr/bin/plannotator" })
-    const wideView = await mountViewerHost(fake, { width: 100, height: 12 })
-    await fake.getCommands().find((c) => c.id === "artifacts.open")!.run("")
-    const wideFrame = await waitForRendered(wideView, (f) => f.includes("Esc/q close"))
-    const wideFooter = wideFrame.trimEnd().split("\n").at(-1)!
-    expect(wideFooter).toContain("v0.1.0")
-    expect(wideFooter).toContain("o plannotator")
-    expect(wideFooter).toContain("Esc/q close")
-    await wideView.dispose()
-    await cleanupWide?.()
+    const renderFooterAtWidth = async (width: number) => {
+      const fake = createFakeContext({
+        sessionID: "ses_root",
+        artifacts: [plan],
+        contents: { art_ver: { info: plan, files: { "plan.md": "Body" } } },
+      })
+      const cleanup = await plugin.setup(fake.context, { which: () => "/usr/bin/plannotator" })
+      const view = await mountViewerHost(fake, { width, height: 12 })
+      try {
+        await fake.getCommands().find((c) => c.id === "artifacts.open")!.run("")
+        const frame = await waitForRendered(view, (f) => f.includes("Esc/q close"))
+        const footerLine = frame.trimEnd().split("\n").at(-1)!
+        const spans = view.captureSpans().lines.at(-1)!.spans
+        return { footerLine, spans }
+      } finally {
+        await view.dispose()
+        await cleanup?.()
+      }
+    }
+
+    // 100 cols: 82 (hints) + 6 (v0.1.0) + 6 (padding/gap) = 94 <= 100 -> shows full version & two-tone bold keys
+    const wide = await renderFooterAtWidth(100)
+    expect(wide.footerLine).toContain("v0.1.0")
+    expect(wide.footerLine).toContain("o plannotator")
+    expect(wide.footerLine).toContain("Esc/q close")
+    const versionSpan = wide.spans.find((s) => s.text.includes("v0.1.0"))
+    const closeKeySpan = wide.spans.find((s) => s.text.includes("Esc/q"))
+    const closeLabelSpan = wide.spans.find((s) => s.text.includes("close"))
+    expect(versionSpan?.attributes ?? 0).toBe(0)
+    expect(Boolean((closeKeySpan?.attributes ?? 0) & TextAttributes.BOLD)).toBe(true)
+    expect(closeKeySpan?.fg.toInts()).not.toEqual(closeLabelSpan?.fg.toInts())
 
     // 90 cols: 82 + 6 + 6 = 94 > 90 -> hides version cleanly instead of clipping it
-    const fakeNarrow = createFakeContext({
-      sessionID: "ses_root",
-      artifacts: [plan],
-      contents: { art_ver: { info: plan, files: { "plan.md": "Body" } } },
-    })
-    const cleanupNarrow = await plugin.setup(fakeNarrow.context, { which: () => "/usr/bin/plannotator" })
-    const narrowView = await mountViewerHost(fakeNarrow, { width: 90, height: 12 })
-    await fakeNarrow.getCommands().find((c) => c.id === "artifacts.open")!.run("")
-    const narrowFrame = await waitForRendered(narrowView, (f) => f.includes("Esc/q close"))
-    const narrowFooter = narrowFrame.trimEnd().split("\n").at(-1)!
-    expect(narrowFooter).not.toContain("v0.1.0")
-    expect(narrowFooter).toContain("o plannotator")
-    expect(narrowFooter).toContain("Esc/q close")
-    await narrowView.dispose()
-    await cleanupNarrow?.()
+    const squeezed = await renderFooterAtWidth(90)
+    expect(squeezed.footerLine).not.toContain("v0.1.0")
+    expect(squeezed.footerLine).toContain("o plannotator")
+    expect(squeezed.footerLine).toContain("Esc/q close")
+
+    // 86 cols: 82 (hints) + 4 (padding) = 86 -> gap drops to 0 when left text is empty so hints don't truncate
+    const exactFit = await renderFooterAtWidth(86)
+    expect(exactFit.footerLine).not.toContain("v0.1.0")
+    expect(exactFit.footerLine).not.toContain("...")
+    expect(exactFit.footerLine).toContain("o plannotator")
+    expect(exactFit.footerLine).toContain("Esc/q close")
   })
 })
