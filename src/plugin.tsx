@@ -5,7 +5,7 @@ import { parseOptions } from "./options.ts"
 import { createPlannotatorDetector, type ReviewerDeps } from "./reviewers.ts"
 import { PLUGIN_ID } from "./server.ts"
 import { ArtifactSidebar } from "./sidebar.tsx"
-import { ARTIFACTS_PANEL_NAME, createArtifactSelection } from "./state.ts"
+import { ARTIFACTS_PANEL_NAME, createArtifactSelection, createReviewerStatusTracker } from "./state.ts"
 import { createArtifactStore } from "./store.ts"
 import type { PanelInput, PluginContext } from "./types.ts"
 import { ViewerPanel } from "./viewer-panel.tsx"
@@ -19,6 +19,7 @@ export const setup = (context: PluginContext, reviewerDeps?: ReviewerDeps) => {
   const selection = createArtifactSelection(context, store)
   const plannotatorCommand = createPlannotatorDetector(reviewerDeps).detect(options.plannotator)
   const inFlightReviews = new Set<string>()
+  const reviewerStatus = createReviewerStatusTracker()
 
   const cleanups: Array<(() => void) | undefined> = []
 
@@ -53,6 +54,7 @@ export const setup = (context: PluginContext, reviewerDeps?: ReviewerDeps) => {
             panel={panel}
             plannotatorCommand={plannotatorCommand}
             inFlightReviews={inFlightReviews}
+            reviewerStatus={reviewerStatus}
             reviewerDeps={reviewerDeps}
           />
         </Show>

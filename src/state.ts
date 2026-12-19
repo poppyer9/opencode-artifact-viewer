@@ -42,3 +42,25 @@ export function createArtifactSelection(context: PluginContext, store: ArtifactS
     openArtifact,
   }
 }
+
+export interface ReviewerStatusTracker {
+  readonly text: () => string | undefined
+  set(key: string, status: string | undefined): void
+}
+
+/** Reactive status tracker for in-flight external reviewer actions. */
+export function createReviewerStatusTracker(): ReviewerStatusTracker {
+  const [entries, setEntries] = createSignal<ReadonlyArray<readonly [string, string]>>([])
+  return {
+    text: () => {
+      const list = entries()
+      return list.length > 0 ? list[list.length - 1]![1] : undefined
+    },
+    set(key: string, status: string | undefined) {
+      setEntries((prev) => {
+        const filtered = prev.filter(([k]) => k !== key)
+        return status ? [...filtered, [key, status] as const] : filtered
+      })
+    },
+  }
+}

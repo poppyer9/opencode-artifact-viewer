@@ -101,6 +101,14 @@ describe("Viewer Panel (session.panel)", () => {
     expect(frame).toContain("Artifacts")
     expect(frame).toContain("Scratch")
     expect(frame).toContain("Ship vertical slices.")
+    const lines = frame.trimEnd().split("\n")
+    expect(lines[0]).toContain("Architecture Plan")
+    expect(lines[0]).toContain("· plan.md")
+    expect(lines[0]).not.toContain("Esc/q")
+    expect(lines[1]).not.toContain("e: editor")
+    expect(lines.at(-1)).toContain("e: editor")
+    expect(lines.at(-1)).toContain("b: browser")
+    expect(lines.at(-1)).toContain("Esc/q")
     expect(fake.layers.length).toBe(baseLayers + 1)
 
     // Esc closes panel and disposes panel keymap layer
@@ -481,6 +489,50 @@ describe("Viewer Panel (session.panel)", () => {
     fake.setArtifacts([a2, a3])
     fake.emitEvent("artifact.updated")
     await waitForRendered(view, (f) => f.includes("Third fallback loaded"))
+
+    await view.dispose()
+    await cleanup?.()
+  })
+
+  test("omits duplicate entry path in top header when artifact title equals entry", async () => {
+    const rawScratch = artifact({
+      id: "art_dup_title",
+      provider: "agy-scratch",
+      title: "scratch/notes.md",
+      entry: "scratch/notes.md",
+      time: { created: 10, updated: 300 },
+    })
+    const titledPlan = artifact({
+      id: "art_titled",
+      provider: "agy-brain",
+      title: "Implementation Plan",
+      entry: "plan.md",
+      time: { created: 10, updated: 200 },
+    })
+    const fake = createFakeContext({
+      sessionID: "ses_root",
+      artifacts: [rawScratch, titledPlan],
+      contents: {
+        art_dup_title: { info: rawScratch, files: { "scratch/notes.md": "Raw scratch body" } },
+        art_titled: { info: titledPlan, files: { "plan.md": "Plan body" } },
+      },
+    })
+    const cleanup = await plugin.setup(fake.context)
+    const view = await mountViewerHost(fake)
+
+    const openCmd = fake.getCommands().find((c) => c.id === "artifacts.open")!
+    await openCmd.run("")
+    const dupFrame = await waitForRendered(view, (f) => f.includes("Raw scratch body"))
+    const dupHeader = dupFrame.split("\n")[0]!
+    expect(dupHeader).toContain("scratch/notes.md")
+    expect(dupHeader).not.toContain("· scratch/notes.md")
+
+    await fake.triggerKey("tab")
+    await fake.triggerKey("down")
+    const titledFrame = await waitForRendered(view, (f) => f.includes("Plan body"))
+    const titledHeader = titledFrame.split("\n")[0]!
+    expect(titledHeader).toContain("Implementation Plan")
+    expect(titledHeader).toContain("· plan.md")
 
     await view.dispose()
     await cleanup?.()

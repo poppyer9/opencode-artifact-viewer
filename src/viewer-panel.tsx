@@ -10,7 +10,7 @@ import {
   reviewWithPlannotator,
   type ReviewerDeps,
 } from "./reviewers.ts"
-import type { ArtifactSelection } from "./state.ts"
+import { createReviewerStatusTracker, type ArtifactSelection, type ReviewerStatusTracker } from "./state.ts"
 import type { ArtifactStore } from "./store.ts"
 import { panelThemeColors } from "./theme.ts"
 import { providerLabel } from "./tree.ts"
@@ -26,6 +26,7 @@ export function ViewerPanel(props: {
   readonly panel: PanelInput
   readonly plannotatorCommand?: string | false
   readonly inFlightReviews?: Set<string>
+  readonly reviewerStatus?: ReviewerStatusTracker
   readonly reviewerDeps?: ReviewerDeps
 }) {
   const [treeVisible, setTreeVisible] = createSignal(true)
@@ -168,6 +169,7 @@ export function ViewerPanel(props: {
   )
   const localInFlightReviews = new Set<string>()
   const inFlightReviews = () => props.inFlightReviews ?? localInFlightReviews
+  const reviewerStatus = props.reviewerStatus ?? createReviewerStatusTracker()
 
   const resolveTextEntry = (toolLabel: string) => {
     const art = activeArtifact()
@@ -204,6 +206,7 @@ export function ViewerPanel(props: {
     const resolved = resolveTextEntry("Plannotator")
     if (!resolved) return
     const sessionID = props.panel.sessionID || props.store.activeSessionID()
+    const statusKey = `plannotator:${resolved.artifact.id}:${resolved.entryPath}`
     void reviewWithPlannotator(
       {
         artifact: resolved.artifact,
@@ -216,6 +219,7 @@ export function ViewerPanel(props: {
         toast: props.context.ui.toast,
         renderer: props.context.renderer,
         inFlight: inFlightReviews(),
+        onStatus: (status) => reviewerStatus.set(statusKey, status),
       },
       props.reviewerDeps,
     )
@@ -224,11 +228,13 @@ export function ViewerPanel(props: {
   const launchBrowser = () => {
     const art = activeArtifact()
     if (!art) return
+    const statusKey = `browser:${art.id}`
     void openInBrowser(
       {
         url: art.url,
         client: props.context.client,
         toast: props.context.ui.toast,
+        onStatus: (status) => reviewerStatus.set(statusKey, status),
       },
       props.reviewerDeps,
     )
@@ -355,46 +361,55 @@ export function ViewerPanel(props: {
     ],
   }))
 
+  const showDistinctEntry = () => {
+    const art = activeArtifact()
+    const entry = activeEntryPath()
+    return Boolean(art && entry && entry !== art.title)
+  }
+
+  const footerStatus = createMemo(() => {
+    const active = reviewerStatus.text()
+    if (active) return { text: active, fg: colors().accent, bold: true }
+    const err = props.store.error()
+    if (err) return { text: `Error: ${err}`, fg: colors().warning, bold: false }
+    if (props.store.loading()) return { text: "Loading artifact…", fg: colors().textMuted, bold: false }
+    return { text: "", fg: colors().textFaint, bold: false }
+  })
+
   return (
     <box width="100%" height="100%" flexDirection="column" backgroundColor={colors().bgBase}>
       <box
-        height={3}
+        height={2}
         flexShrink={0}
-        flexDirection="column"
+        flexDirection="row"
         paddingLeft={2}
         paddingRight={2}
+        gap={2}
         border={["bottom"]}
         borderColor={colors().border}
       >
-        <box flexDirection="row" gap={2}>
-          <box flexDirection="row" flexGrow={1} minWidth={0} gap={1}>
-            <text fg={colors().textBase} attributes={TextAttributes.BOLD} wrapMode="none" truncate>
-              {activeArtifact()?.title ?? "Artifacts"}
+        <box flexDirection="row" flexGrow={1} minWidth={0} gap={1}>
+          <text fg={colors().textBase} attributes={TextAttributes.BOLD} wrapMode="none" truncate>
+            {activeArtifact()?.title ?? "Artifacts"}
+          </text>
+          <Show when={showDistinctEntry()}>
+            <text fg={colors().textMuted} wrapMode="none" truncate>
+              {`· ${activeEntryPath()}`}
             </text>
-            <Show when={activeEntryPath()}>
-              {(entry) => (
-                <text fg={colors().textMuted} wrapMode="none" truncate>
-                  {`· ${entry()}`}
-                </text>
-              )}
-            </Show>
-          </box>
-          <box flexDirection="row" flexShrink={0} gap={1}>
-            <Show when={activeArtifact()}>
-              {(art) => (
-                <text fg={colors().accent} wrapMode="none">
-                  {`[${providerLabel(art().provider)}]`}
-                </text>
-              )}
-            </Show>
-            <text fg={colors().textMuted} wrapMode="none">
-              {`[${scopeLabel()}]`}
-            </text>
-          </box>
+          </Show>
         </box>
-        <text fg={colors().textFaint} wrapMode="none" truncate>
-          {hintText()}
-        </text>
+        <box flexDirection="row" flexShrink={0} gap={1}>
+          <Show when={activeArtifact()}>
+            {(art) => (
+              <text fg={colors().accent} wrapMode="none">
+                {`[${providerLabel(art().provider)}]`}
+              </text>
+            )}
+          </Show>
+          <text fg={colors().textMuted} wrapMode="none">
+            {`[${scopeLabel()}]`}
+          </text>
+        </box>
       </box>
       <box flexDirection="row" flexGrow={1} minHeight={0}>
         <ContentView
@@ -429,6 +444,32 @@ export function ViewerPanel(props: {
             }
           />
         </Show>
+      </box>
+      <box
+        height={2}
+        flexShrink={0}
+        flexDirection="row"
+        paddingLeft={2}
+        paddingRight={2}
+        gap={2}
+        border={["top"]}
+        borderColor={colors().border}
+      >
+        <box flexGrow={1} flexShrink={footerStatus().text ? 1 : 0} minWidth={0}>
+          <text
+            fg={footerStatus().fg}
+            attributes={footerStatus().bold ? TextAttributes.BOLD : 0}
+            wrapMode="none"
+            truncate
+          >
+            {footerStatus().text}
+          </text>
+        </box>
+        <box flexShrink={footerStatus().text ? 100 : 0} minWidth={0}>
+          <text fg={colors().textFaint} wrapMode="none" truncate>
+            {hintText()}
+          </text>
+        </box>
       </box>
     </box>
   )

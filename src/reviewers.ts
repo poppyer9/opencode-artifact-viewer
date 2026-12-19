@@ -14,6 +14,7 @@ export interface CommandRunInput {
   readonly command: string
   readonly args: readonly string[]
   readonly stdio?: "pipe" | "inherit"
+  readonly onStderrLine?: (line: string) => void
 }
 
 export interface CommandRunResult {
@@ -46,12 +47,14 @@ export interface PlannotatorReviewInput {
   readonly toast: { readonly show: (options: ToastOptions) => void }
   readonly renderer?: PluginContext["renderer"]
   readonly inFlight?: Set<string>
+  readonly onStatus?: (status: string | undefined) => void
 }
 
 export interface BrowserOpenInput {
   readonly url: string
   readonly client: PluginClient
   readonly toast: { readonly show: (options: ToastOptions) => void }
+  readonly onStatus?: (status: string | undefined) => void
 }
 
 export interface EditorOpenInput {
@@ -79,6 +82,7 @@ async function defaultRunCommand(input: CommandRunInput): Promise<CommandRunResu
     })
     let stdout = ""
     let stderr = ""
+    let stderrLineBuffer = ""
     if (mode === "pipe") {
       child.stdout?.setEncoding("utf8")
       child.stdout?.on("data", (chunk: string) => {
@@ -87,10 +91,22 @@ async function defaultRunCommand(input: CommandRunInput): Promise<CommandRunResu
       child.stderr?.setEncoding("utf8")
       child.stderr?.on("data", (chunk: string) => {
         stderr += chunk
+        if (input.onStderrLine) {
+          stderrLineBuffer += chunk
+          const lines = stderrLineBuffer.split(/\r?\n/)
+          stderrLineBuffer = lines.pop() ?? ""
+          for (const line of lines) {
+            input.onStderrLine(line)
+          }
+        }
       })
     }
     child.on("error", reject)
     child.on("exit", (code, signal) => {
+      if (input.onStderrLine && stderrLineBuffer.length > 0) {
+        input.onStderrLine(stderrLineBuffer)
+        stderrLineBuffer = ""
+      }
       resolve({
         exitCode: code ?? (signal ? 1 : 0),
         stdout,
@@ -341,6 +357,9 @@ export function detectPlannotator(option: string | false, deps?: Pick<ReviewerDe
   return sharedDetector.detect(option)
 }
 
+const PLANNOTATOR_READY_PREFIX = "Plannotator session ready:"
+const PLANNOTATOR_BROWSER_FAILED = "Could not open a browser automatically"
+
 /** Export a single Artifact Entry to a scoped temp dir, run `plannotator annotate --gate --json`, and deliver feedback. */
 export async function reviewWithPlannotator(input: PlannotatorReviewInput, deps: ReviewerDeps = {}): Promise<void> {
   const inFlight = input.inFlight ?? sharedInFlightReviews
@@ -354,8 +373,10 @@ export async function reviewWithPlannotator(input: PlannotatorReviewInput, deps:
   }
 
   inFlight.add(lockKey)
+  input.onStatus?.("Starting plannotator…")
   const runCommand = deps.runCommand ?? defaultRunCommand
   const tempRoot = deps.tempRoot ?? os.tmpdir()
+  let readyUrl: string | undefined
 
   try {
     await withTempEntryFile(input.entryPath, input.content, tempRoot, async (tmpFile) => {
@@ -363,6 +384,17 @@ export async function reviewWithPlannotator(input: PlannotatorReviewInput, deps:
         command: input.command,
         args: ["annotate", tmpFile, "--gate", "--json"],
         stdio: "pipe",
+        onStderrLine: (line) => {
+          const trimmed = line.trim()
+          if (trimmed.startsWith(PLANNOTATOR_READY_PREFIX)) {
+            readyUrl = trimmed.slice(PLANNOTATOR_READY_PREFIX.length).trim() || undefined
+            input.onStatus?.(readyUrl ? `Plannotator in browser (${readyUrl})` : "Plannotator in browser")
+            return
+          }
+          if (trimmed.includes(PLANNOTATOR_BROWSER_FAILED)) {
+            input.onStatus?.(readyUrl ? `Open in browser: ${readyUrl}` : "Open plannotator URL in browser")
+          }
+        },
       })
 
       const parsed = parsePlannotatorStdout(result.stdout)
@@ -403,18 +435,22 @@ export async function reviewWithPlannotator(input: PlannotatorReviewInput, deps:
     input.toast.show({ message: `Plannotator failed: ${message}`, variant: "error" })
   } finally {
     inFlight.delete(lockKey)
+    input.onStatus?.(undefined)
   }
 }
 
 /** Resolve an Artifact URL against the OpenCode server baseUrl and open it in the browser. */
 export async function openInBrowser(input: BrowserOpenInput, deps: ReviewerDeps = {}): Promise<void> {
   const opener = deps.openUrl ?? defaultOpenUrl
+  input.onStatus?.("Opening in browser…")
   try {
     const resolved = await resolveBrowserUrl(input.url, input.client)
     await opener(resolved)
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     input.toast.show({ message: `Failed to open browser: ${message}`, variant: "error" })
+  } finally {
+    input.onStatus?.(undefined)
   }
 }
 

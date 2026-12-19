@@ -400,6 +400,46 @@ describe("reviewWithPlannotator", () => {
     await first
     expect(inFlight.size).toBe(0)
   })
+
+  test("streams stderr readiness URL to onStatus via defaultRunCommand and clears on finish", async () => {
+    const fake = createFakeContext({ sessionID: "ses_active" })
+    const art = artifact({ id: "art_stream", title: "Live Plan", entry: "plan.md" })
+    const statuses: Array<string | undefined> = []
+
+    const fakeScript = path.join(testTempRoot, "fake-plannotator-stream.sh")
+    fs.writeFileSync(
+      fakeScript,
+      [
+        "#!/bin/sh",
+        'printf "  Plannotator session ready: http://127.0.0.1:45678\\n" >&2',
+        "sleep 0.03",
+        'printf \'{"decision":"approved"}\\n\'',
+      ].join("\n"),
+      { mode: 0o755 },
+    )
+
+    await reviewWithPlannotator(
+      {
+        artifact: art,
+        entryPath: "plan.md",
+        content: "# Plan",
+        command: fakeScript,
+        sessionID: "ses_active",
+        feedbackMode: "prompt",
+        client: fake.context.client,
+        toast: fake.context.ui.toast,
+        onStatus: (s) => statuses.push(s),
+      },
+      { tempRoot: testTempRoot },
+    )
+
+    expect(statuses).toEqual([
+      "Starting plannotator…",
+      "Plannotator in browser (http://127.0.0.1:45678)",
+      undefined,
+    ])
+    expect(fake.toasts).toEqual([{ message: "Approved Live Plan", variant: "info" }])
+  })
 })
 
 describe("openInBrowser", () => {
@@ -774,5 +814,72 @@ describe("ViewerPanel external reviewer wiring (Plugin.Context seam)", () => {
 
     await view3.dispose()
     await cleanup3?.()
+  })
+
+  test("displays live plannotator status on the bottom status line alongside shortcut hints", async () => {
+    const art = artifact({
+      id: "art_live",
+      sessionID: "ses_live",
+      title: "Architecture Plan",
+      entry: "plan.md",
+      time: { created: 10, updated: 200 },
+    })
+    const fake = createFakeContext({
+      sessionID: "ses_live",
+      artifacts: [art],
+      contents: { art_live: { info: art, files: { "plan.md": "# Plan\n\nBody" } } },
+    })
+
+    let emitStderrLine: ((line: string) => void) | undefined
+    let resolveRun!: (result: { exitCode: number; stdout: string; stderr: string }) => void
+    let resolveStarted!: () => void
+    const started = new Promise<void>((resolve) => {
+      resolveStarted = resolve
+    })
+
+    const cleanup = await plugin.setup(fake.context, {
+      tempRoot: testTempRoot,
+      which: () => "/usr/local/bin/plannotator",
+      runCommand: ({ onStderrLine }) => {
+        emitStderrLine = onStderrLine
+        resolveStarted()
+        return new Promise((resolve) => {
+          resolveRun = resolve
+        })
+      },
+    })
+
+    const view = await mountViewerHost(fake, { width: 110, height: 20 })
+    const openCmd = fake.getCommands().find((c) => c.id === "artifacts.open")!
+    await openCmd.run("")
+    await waitForRendered(view, (f) => f.includes("Architecture Plan"))
+
+    await fake.triggerKey("o")
+    await started
+
+    const startingFrame = await waitForRendered(view, (f) => f.includes("Starting plannotator…"))
+    const startingFooter = startingFrame.trimEnd().split("\n").at(-1)!
+    expect(startingFooter).toContain("Starting plannotator…")
+    expect(startingFooter).toContain("o: plannotator")
+
+    emitStderrLine?.("  Plannotator session ready: http://127.0.0.1:51234")
+    const readyFrame = await waitForRendered(view, (f) => f.includes("Plannotator in browser (http://127.0.0.1:51234)"))
+    const readyFooter = readyFrame.trimEnd().split("\n").at(-1)!
+    expect(readyFooter).toContain("Plannotator in browser (http://127.0.0.1:51234)")
+    expect(readyFooter).toContain("o: plannotator")
+
+    // Closing and reopening panel while plannotator is running preserves the live status
+    await fake.triggerKey("escape")
+    await view.waitFor(() => fake.panelInput() === undefined)
+    await openCmd.run("")
+    const reopenedFrame = await waitForRendered(view, (f) => f.includes("Plannotator in browser (http://127.0.0.1:51234)"))
+    expect(reopenedFrame.trimEnd().split("\n").at(-1)).toContain("Plannotator in browser (http://127.0.0.1:51234)")
+
+    resolveRun({ exitCode: 0, stdout: JSON.stringify({ decision: "approved" }), stderr: "" })
+    const doneFrame = await waitForRendered(view, (f) => !f.includes("Plannotator in browser"))
+    expect(doneFrame.trimEnd().split("\n").at(-1)).toContain("Esc/q")
+
+    await view.dispose()
+    await cleanup?.()
   })
 })
