@@ -207,6 +207,30 @@ function GutteredCode(props: {
   )
 }
 
+const EMPTY_SCOPE_COPY: Record<SessionScope, { readonly title: string; readonly hint: string }> = {
+  current: {
+    title: "No artifacts in this session.",
+    hint: "Press a to show All Project Artifacts",
+  },
+  all: {
+    title: "No artifacts in this project.",
+    hint: "Press a to return to Current Session",
+  },
+}
+
+function StatusMessage(props: {
+  readonly error?: string
+  readonly text: string
+  readonly warningColor: string
+  readonly mutedColor: string
+}) {
+  return (
+    <text fg={props.error ? props.warningColor : props.mutedColor}>
+      {props.error ? `Error: ${props.error}` : props.text}
+    </text>
+  )
+}
+
 /** Content pane inside the fullscreen Viewer Panel. */
 export function ContentView(props: {
   readonly context: PluginContext
@@ -249,20 +273,17 @@ export function ContentView(props: {
               <Show
                 when={!props.error && !props.loading}
                 fallback={
-                  <text fg={props.error ? colors().warning : colors().textMuted}>
-                    {props.error ? `Error: ${props.error}` : "Loading artifacts…"}
-                  </text>
+                  <StatusMessage
+                    error={props.error}
+                    text="Loading artifacts…"
+                    warningColor={colors().warning}
+                    mutedColor={colors().textMuted}
+                  />
                 }
               >
                 <box flexDirection="column" gap={1}>
-                  <text fg={colors().textMuted}>
-                    {props.scope === "all" ? "No artifacts in this project." : "No artifacts in this session."}
-                  </text>
-                  <text fg={colors().textFaint}>
-                    {props.scope === "all"
-                      ? "Press a to return to Current Session"
-                      : "Press a to show All Project Artifacts"}
-                  </text>
+                  <text fg={colors().textMuted}>{EMPTY_SCOPE_COPY[props.scope].title}</text>
+                  <text fg={colors().textFaint}>{EMPTY_SCOPE_COPY[props.scope].hint}</text>
                 </box>
               </Show>
             }
@@ -270,9 +291,12 @@ export function ContentView(props: {
             <Show
               when={classified()}
               fallback={
-                <text fg={props.error ? colors().warning : colors().textMuted}>
-                  {props.error ? `Error: ${props.error}` : props.loading ? "Loading artifact…" : "Content unavailable."}
-                </text>
+                <StatusMessage
+                  error={props.error}
+                  text={props.loading ? "Loading artifact…" : "Content unavailable."}
+                  warningColor={colors().warning}
+                  mutedColor={colors().textMuted}
+                />
               }
             >
               {(classifiedContent) => (
