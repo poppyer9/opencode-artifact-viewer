@@ -2,6 +2,7 @@
 import { TextAttributes } from "@opentui/core"
 import { createEffect, createSignal, For, Show } from "solid-js"
 import type { ArtifactSelection } from "./state.ts"
+import { ScopeSwitcher } from "./scope-switcher.tsx"
 import type { ArtifactStore } from "./store.ts"
 import { leftClick, panelThemeColors } from "./theme.ts"
 import type { ArtifactNode } from "./tree.ts"
@@ -47,7 +48,7 @@ export function ArtifactSidebar(props: {
 
   const colors = () => {
     const c = panelThemeColors(props.context)
-    return { base: c.textBase, muted: c.textMuted, faint: c.textFaint, accent: c.accent, warning: c.warning }
+    return { base: c.textBase, muted: c.textMuted, accent: c.accent }
   }
   const tree = () => props.store.tree()
 
@@ -125,31 +126,13 @@ export function ArtifactSidebar(props: {
               {`${sectionOpen() ? "▼" : "▶"} Artifacts (${tree().totalCount})`}
             </text>
           </box>
-          <box flexDirection="row" flexShrink={0}>
-            <text
-              fg={props.store.scope() === "current" ? colors().base : colors().muted}
-              attributes={props.store.scope() === "current" ? TextAttributes.BOLD : 0}
-              wrapMode="none"
-              onMouseUp={leftClick(() => {
-                void props.store.setScope("current")
-              })}
-            >
-              Session
-            </text>
-            <text fg={colors().faint} wrapMode="none">
-              {" / "}
-            </text>
-            <text
-              fg={props.store.scope() === "all" ? colors().warning : colors().faint}
-              attributes={props.store.scope() === "all" ? TextAttributes.BOLD : 0}
-              wrapMode="none"
-              onMouseUp={leftClick(() => {
-                void props.store.setScope("all")
-              })}
-            >
-              All
-            </text>
-          </box>
+          <ScopeSwitcher
+            context={props.context}
+            scope={props.store.scope()}
+            onSetScope={(next) => {
+              void props.store.setScope(next)
+            }}
+          />
         </box>
         <Show when={sectionOpen()}>
           <box flexDirection="column">

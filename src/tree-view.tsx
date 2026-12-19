@@ -1,6 +1,7 @@
 /** @jsxImportSource @opentui/solid */
 import { TextAttributes } from "@opentui/core"
 import { For, Show } from "solid-js"
+import { ScopeSwitcher } from "./scope-switcher.tsx"
 import { leftClick, panelThemeColors } from "./theme.ts"
 import type { ArtifactEntryNode, ArtifactNode, ArtifactTree } from "./tree.ts"
 import type { ArtifactInfo, PluginContext, SessionScope } from "./types.ts"
@@ -100,27 +101,11 @@ export function TreeView(props: {
         >
           {`Artifacts (${props.tree.totalCount})`}
         </text>
-        <box flexDirection="row" flexShrink={0}>
-          <text
-            fg={props.scope === "current" ? colors().textBase : colors().textMuted}
-            attributes={props.scope === "current" ? TextAttributes.BOLD : 0}
-            wrapMode="none"
-            onMouseUp={leftClick(() => props.onSetScope("current"))}
-          >
-            Session
-          </text>
-          <text fg={colors().textFaint} wrapMode="none">
-            {" / "}
-          </text>
-          <text
-            fg={props.scope === "all" ? colors().warning : colors().textFaint}
-            attributes={props.scope === "all" ? TextAttributes.BOLD : 0}
-            wrapMode="none"
-            onMouseUp={leftClick(() => props.onSetScope("all"))}
-          >
-            All
-          </text>
-        </box>
+        <ScopeSwitcher
+          context={props.context}
+          scope={props.scope}
+          onSetScope={props.onSetScope}
+        />
       </box>
       <scrollbox flexGrow={1} minHeight={0}>
         <For each={props.tree.groups}>

@@ -17,7 +17,7 @@ One file inside an **Artifact**'s file map. A single-file **Artifact** has one *
 _Avoid_: Subfile, blob, item
 
 **Artifact Sidebar**:
-The compact, foldable **Artifact** tree mounted in OpenCode's right sidebar alongside other session widgets; hidden when no **Artifacts** exist.
+The compact, foldable **Artifact** tree mounted in OpenCode's right sidebar alongside other session widgets; hidden when no **Artifacts** exist in the active **Session Scope**.
 _Avoid_: Drawer, left nav
 
 **Viewer Panel**:
@@ -33,5 +33,5 @@ Structured annotations or change requests returned by an **External Reviewer** a
 _Avoid_: Diff, reply, comment dump
 
 **Session Scope**:
-The active filter in the **Viewer Panel**: either **Current Session** (the root session of the active tab, including subagents) or **All Project Artifacts**.
+The active filter shared by the **Artifact Sidebar** and **Viewer Panel**: either **Current Session** (the root session of the active tab, including subagents) or **All Project Artifacts**.
 _Avoid_: Workspace filter, global mode
