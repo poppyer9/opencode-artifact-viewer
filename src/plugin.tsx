@@ -1,5 +1,9 @@
 /** @jsxImportSource @opentui/solid */
+import { ArtifactCommands } from "./commands.ts"
+import { parseOptions } from "./options.ts"
 import { PLUGIN_ID } from "./server.ts"
+import { ArtifactSidebar } from "./sidebar.tsx"
+import { createArtifactSelection } from "./state.ts"
 import { createArtifactStore } from "./store.ts"
 import type { PluginContext } from "./types.ts"
 
@@ -7,9 +11,39 @@ export { PLUGIN_ID }
 
 /** OpenCode v2 TUI plugin entrypoint (`exports["./tui"]`). */
 export const setup = (context: PluginContext) => {
+  const options = parseOptions(context.options)
   const store = createArtifactStore(context)
+  const selection = createArtifactSelection(context, store)
+
+  const cleanups: Array<(() => void) | undefined> = []
+
+  if (options.sidebar) {
+    // Do not destructure `props`: reading `props.sessionID` inside JSX preserves
+    // OpenCode v2's reactive Slot proxy across session tab switches.
+    cleanups.push(
+      context.ui.slot({
+        append: "sidebar.content",
+        render: (props: { readonly sessionID?: string }) => (
+          <ArtifactSidebar
+            sessionID={props.sessionID ?? ""}
+            context={context}
+            store={store}
+            selection={selection}
+          />
+        ),
+      }),
+    )
+  }
+
+  cleanups.push(
+    context.ui.slot({
+      append: "app",
+      render: () => <ArtifactCommands context={context} options={options} store={store} selection={selection} />,
+    }),
+  )
 
   return () => {
+    for (const cleanup of cleanups) cleanup?.()
     store.dispose()
   }
 }

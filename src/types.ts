@@ -139,6 +139,16 @@ export interface PluginClient {
   }
 }
 
+export type Route =
+  | { readonly type: "home" }
+  | { readonly type: "session"; readonly sessionID: string }
+  | {
+      readonly type: "plugin"
+      readonly id: string
+      readonly name: string
+      readonly data?: Record<string, unknown>
+    }
+
 export interface PluginContext {
   readonly options: Readonly<Record<string, unknown>>
   readonly location?: LocationRef
@@ -170,6 +180,9 @@ export interface PluginContext {
     }
     readonly dialog?: {
       clear(): void
+    }
+    readonly router?: {
+      current(): Route
     }
     slot(claim: {
       readonly append?: string

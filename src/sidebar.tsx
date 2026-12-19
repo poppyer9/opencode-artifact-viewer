@@ -1,0 +1,164 @@
+/** @jsxImportSource @opentui/solid */
+import { MouseButton, TextAttributes } from "@opentui/core"
+import { createEffect, createSignal, For, Show } from "solid-js"
+import type { ArtifactSelection } from "./state.ts"
+import type { ArtifactStore } from "./store.ts"
+import type { ArtifactNode } from "./tree.ts"
+import type { PluginContext } from "./types.ts"
+
+function themeColors(context: PluginContext) {
+  const t = context.theme.text
+  return {
+    base: (t?.base as string) ?? "#e6edf3",
+    muted: (t?.muted as string) ?? "#8b949e",
+    accent: (t?.action?.primary?.base as string) ?? "#58a6ff",
+  }
+}
+
+function leftClick(handler: () => void) {
+  return (event: { button: number; stopPropagation?: () => void }) => {
+    if (event.button !== MouseButton.LEFT) return
+    event.stopPropagation?.()
+    handler()
+  }
+}
+
+/** Compact, foldable Artifact Sidebar tree mounted in OpenCode's `sidebar.content` slot. */
+export function ArtifactSidebar(props: {
+  readonly sessionID: string
+  readonly context: PluginContext
+  readonly store: ArtifactStore
+  readonly selection: ArtifactSelection
+}) {
+  const [sectionOpen, setSectionOpen] = createSignal(true)
+  const [collapsedGroups, setCollapsedGroups] = createSignal<Record<string, boolean>>({})
+  const [expandedArtifacts, setExpandedArtifacts] = createSignal<Record<string, boolean>>({})
+
+  createEffect(() => {
+    const sid = props.sessionID
+    if (sid) {
+      void props.store.ensureSession(sid)
+    }
+  })
+
+  const colors = () => themeColors(props.context)
+  const tree = () => props.store.tree()
+
+  const isGroupOpen = (provider: string) => !collapsedGroups()[provider]
+  const toggleGroup = (provider: string) => {
+    setCollapsedGroups((prev) => ({ ...prev, [provider]: !prev[provider] }))
+  }
+
+  const isArtifactOpen = (artifactId: string) => Boolean(expandedArtifacts()[artifactId])
+  const toggleArtifact = (artifactId: string) => {
+    setExpandedArtifacts((prev) => ({ ...prev, [artifactId]: !prev[artifactId] }))
+  }
+
+  const renderArtifactRow = (node: ArtifactNode) => {
+    const isSelected = () => props.selection.selectedArtifactId() === node.artifact.id
+    return (
+      <Show
+        when={node.isMultiFile}
+        fallback={
+          <box
+            flexDirection="row"
+            paddingLeft={1}
+            onMouseUp={leftClick(() => {
+              void props.selection.openArtifact(node.artifact)
+            })}
+          >
+            <text
+              fg={isSelected() ? colors().accent : colors().base}
+              attributes={isSelected() ? TextAttributes.BOLD : 0}
+              wrapMode="none"
+              truncate
+            >
+              {`• ${node.artifact.title}`}
+            </text>
+          </box>
+        }
+      >
+        <box flexDirection="column">
+          <box
+            flexDirection="row"
+            paddingLeft={1}
+            onMouseUp={leftClick(() => toggleArtifact(node.artifact.id))}
+          >
+            <text
+              fg={isSelected() ? colors().accent : colors().base}
+              attributes={isSelected() ? TextAttributes.BOLD : 0}
+              wrapMode="none"
+              truncate
+            >
+              {`${isArtifactOpen(node.artifact.id) ? "▼" : "▶"} ${node.artifact.title}`}
+            </text>
+          </box>
+          <Show when={isArtifactOpen(node.artifact.id)}>
+            <For each={node.entries}>
+              {(entry) => {
+                const entrySelected = () =>
+                  isSelected() && props.selection.selectedEntryPath() === entry.path
+                return (
+                  <box
+                    flexDirection="row"
+                    paddingLeft={3}
+                    onMouseUp={leftClick(() => {
+                      void props.selection.openArtifact(node.artifact, entry.path)
+                    })}
+                  >
+                    <text
+                      fg={entrySelected() ? colors().accent : colors().muted}
+                      wrapMode="none"
+                      truncate
+                    >
+                      {entry.label}
+                    </text>
+                  </box>
+                )
+              }}
+            </For>
+          </Show>
+        </box>
+      </Show>
+    )
+  }
+
+  return (
+    <Show when={tree().totalCount > 0}>
+      <box flexDirection="column" flexShrink={0}>
+        <box
+          flexDirection="row"
+          onMouseUp={leftClick(() => setSectionOpen((open) => !open))}
+        >
+          <text fg={colors().base} attributes={TextAttributes.BOLD} wrapMode="none">
+            {`${sectionOpen() ? "▼" : "▶"} Artifacts (${tree().totalCount})`}
+          </text>
+        </box>
+        <Show when={sectionOpen()}>
+          <box flexDirection="column">
+            <For each={tree().groups}>
+              {(group) => (
+                <box flexDirection="column">
+                  <Show when={tree().showGroupHeaders}>
+                    <box
+                      flexDirection="row"
+                      paddingLeft={1}
+                      onMouseUp={leftClick(() => toggleGroup(group.provider))}
+                    >
+                      <text fg={colors().muted} wrapMode="none">
+                        {`${isGroupOpen(group.provider) ? "▼" : "▶"} ${group.label}`}
+                      </text>
+                    </box>
+                  </Show>
+                  <Show when={!tree().showGroupHeaders || isGroupOpen(group.provider)}>
+                    <For each={group.artifacts}>{renderArtifactRow}</For>
+                  </Show>
+                </box>
+              )}
+            </For>
+          </box>
+        </Show>
+      </box>
+    </Show>
+  )
+}

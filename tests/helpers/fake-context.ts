@@ -8,6 +8,7 @@ import type {
   PanelPresentation,
   PluginContext,
   PluginTheme,
+  Route,
   ToastOptions,
 } from "../../src/types.ts"
 
@@ -40,6 +41,7 @@ export interface FakeContextHandle {
   setBinaryView(artifactID: string, path: string, bytes: Uint8Array): void
   setSessionRoot(childID: string, rootID: string): void
   setActiveSession(sessionID: string): void
+  setRoute(route: Route): void
   setPanelFocused(focused: boolean): void
   emitEvent(type: string, event?: unknown): void
   getCommands(): KeymapCommand[]
@@ -117,6 +119,7 @@ export function createFakeContext(init: FakeContextOptions = {}): FakeContextHan
   }
 
   const [activeSession, setActiveSession] = createSignal(init.sessionID ?? "ses_1")
+  const [routeOverride, setRouteOverride] = createSignal<Route | undefined>(undefined)
   const [panelState, setPanelState] = createSignal<
     { readonly name: string; readonly sessionID: string; readonly presentation: PanelPresentation } | undefined
   >(undefined)
@@ -227,6 +230,11 @@ export function createFakeContext(init: FakeContextOptions = {}): FakeContextHan
       dialog: {
         clear() {},
       },
+      router: {
+        current() {
+          return routeOverride() ?? { type: "session", sessionID: activeSession() }
+        },
+      },
       slot(claim) {
         const target = claim.append ?? claim.prepend ?? claim.before ?? claim.after ?? claim.replace
         if (!target) throw new Error("Slot claim requires placement key")
@@ -283,7 +291,11 @@ export function createFakeContext(init: FakeContextOptions = {}): FakeContextHan
       sessionRoots.set(childID, rootID)
     },
     setActiveSession(sessionID) {
+      setRouteOverride(undefined)
       setActiveSession(sessionID)
+    },
+    setRoute(route) {
+      setRouteOverride(route)
     },
     setPanelFocused(focused) {
       setPanelFocused(focused)
