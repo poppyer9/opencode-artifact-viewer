@@ -2,6 +2,7 @@
 import { Show } from "solid-js"
 import { ArtifactCommands } from "./commands.ts"
 import { parseOptions } from "./options.ts"
+import { createPlannotatorDetector, type ReviewerDeps } from "./reviewers.ts"
 import { PLUGIN_ID } from "./server.ts"
 import { ArtifactSidebar } from "./sidebar.tsx"
 import { ARTIFACTS_PANEL_NAME, createArtifactSelection } from "./state.ts"
@@ -12,10 +13,12 @@ import { ViewerPanel } from "./viewer-panel.tsx"
 export { PLUGIN_ID }
 
 /** OpenCode v2 TUI plugin entrypoint (`exports["./tui"]`). */
-export const setup = (context: PluginContext) => {
+export const setup = (context: PluginContext, reviewerDeps?: ReviewerDeps) => {
   const options = parseOptions(context.options)
   const store = createArtifactStore(context)
   const selection = createArtifactSelection(context, store)
+  const plannotatorCommand = createPlannotatorDetector(reviewerDeps).detect(options.plannotator)
+  const inFlightReviews = new Set<string>()
 
   const cleanups: Array<(() => void) | undefined> = []
 
@@ -42,7 +45,16 @@ export const setup = (context: PluginContext) => {
       append: "session.panel",
       render: (panel: PanelInput) => (
         <Show when={panel.name === ARTIFACTS_PANEL_NAME}>
-          <ViewerPanel context={context} store={store} selection={selection} panel={panel} />
+          <ViewerPanel
+            context={context}
+            options={options}
+            store={store}
+            selection={selection}
+            panel={panel}
+            plannotatorCommand={plannotatorCommand}
+            inFlightReviews={inFlightReviews}
+            reviewerDeps={reviewerDeps}
+          />
         </Show>
       ),
     }),

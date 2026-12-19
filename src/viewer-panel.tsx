@@ -1,20 +1,32 @@
 /** @jsxImportSource @opentui/solid */
 import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core"
 import { createEffect, createMemo, createSignal, Show } from "solid-js"
-import { ContentView, isMarkdownEntry } from "./content-view.tsx"
+import { classifyContent, ContentView, isMarkdownEntry } from "./content-view.tsx"
+import { parseOptions } from "./options.ts"
+import {
+  detectPlannotator,
+  openInBrowser,
+  openInEditor,
+  reviewWithPlannotator,
+  type ReviewerDeps,
+} from "./reviewers.ts"
 import type { ArtifactSelection } from "./state.ts"
 import type { ArtifactStore } from "./store.ts"
 import { panelThemeColors } from "./theme.ts"
 import { providerLabel } from "./tree.ts"
 import { flattenTreeRows, TreeView, type TreeCursor, type TreeRow } from "./tree-view.tsx"
-import type { ArtifactInfo, PanelInput, PluginContext } from "./types.ts"
+import type { ArtifactInfo, ArtifactsPluginOptions, PanelInput, PluginContext } from "./types.ts"
 
 /** Fullscreen `session.panel` Viewer Panel (`[ Viewer (left) | Tree (right) ]`). */
 export function ViewerPanel(props: {
   readonly context: PluginContext
+  readonly options?: ArtifactsPluginOptions
   readonly store: ArtifactStore
   readonly selection: ArtifactSelection
   readonly panel: PanelInput
+  readonly plannotatorCommand?: string | false
+  readonly inFlightReviews?: Set<string>
+  readonly reviewerDeps?: ReviewerDeps
 }) {
   const [treeVisible, setTreeVisible] = createSignal(true)
   const [focusPane, setFocusPane] = createSignal<"viewer" | "tree">("viewer")
@@ -148,6 +160,112 @@ export function ViewerPanel(props: {
     await syncSelectionAfterListChange()
   }
 
+  const options = createMemo(() => props.options ?? parseOptions(props.context.options))
+  const plannotatorCommand = createMemo(() =>
+    props.plannotatorCommand !== undefined
+      ? props.plannotatorCommand
+      : detectPlannotator(options().plannotator, props.reviewerDeps),
+  )
+  const localInFlightReviews = new Set<string>()
+  const inFlightReviews = () => props.inFlightReviews ?? localInFlightReviews
+
+  const activeTextEntry = () => {
+    const art = activeArtifact()
+    const entry = activeEntryPath()
+    const content = activeContent()
+    if (!art || !entry) return undefined
+    if (!content) {
+      props.context.ui.toast.show({ message: "Artifact content not loaded yet", variant: "info" })
+      return undefined
+    }
+    const classified = classifyContent(entry, content)
+    return { artifact: art, entryPath: entry, classified }
+  }
+
+  const launchPlannotator = () => {
+    const cmd = plannotatorCommand()
+    if (!cmd) {
+      props.context.ui.toast.show({
+        message:
+          options().plannotator === false
+            ? "Plannotator integration is disabled"
+            : "plannotator not found on PATH",
+        variant: "info",
+      })
+      return
+    }
+    const resolved = activeTextEntry()
+    if (!resolved) return
+    if (resolved.classified.kind === "binary") {
+      props.context.ui.toast.show({
+        message: "Plannotator only supports text and Markdown artifacts (press b for browser)",
+        variant: "info",
+      })
+      return
+    }
+    const sessionID = props.panel.sessionID || props.store.activeSessionID()
+    void reviewWithPlannotator(
+      {
+        artifact: resolved.artifact,
+        entryPath: resolved.entryPath,
+        content: resolved.classified.text,
+        command: cmd,
+        sessionID,
+        feedbackMode: options().feedbackMode,
+        client: props.context.client,
+        toast: props.context.ui.toast,
+        renderer: props.context.renderer,
+        inFlight: inFlightReviews(),
+      },
+      props.reviewerDeps,
+    )
+  }
+
+  const launchBrowser = () => {
+    const art = activeArtifact()
+    if (!art) return
+    void openInBrowser(
+      {
+        url: art.url,
+        client: props.context.client,
+        toast: props.context.ui.toast,
+      },
+      props.reviewerDeps,
+    )
+  }
+
+  const launchEditor = () => {
+    const resolved = activeTextEntry()
+    if (!resolved) return
+    if (resolved.classified.kind === "binary") {
+      props.context.ui.toast.show({
+        message: "Cannot open binary artifact in $EDITOR (press b for browser)",
+        variant: "info",
+      })
+      return
+    }
+    void openInEditor(
+      {
+        entryPath: resolved.entryPath,
+        content: resolved.classified.text,
+        renderer: props.context.renderer,
+        toast: props.context.ui.toast,
+      },
+      props.reviewerDeps,
+    )
+  }
+
+  const hintText = () => {
+    const parts: string[] = []
+    if (plannotatorCommand()) parts.push("o: plannotator")
+    parts.push("e: editor", "b: browser", "f tree", "a scope")
+    if (isMarkdownEntry(activeEntryPath())) {
+      parts.push(`m ${rawMarkdown() ? "md" : "raw"}`)
+    }
+    parts.push("r", "Esc/q")
+    return parts.join(" · ")
+  }
+
   props.context.keymap.layer(() => ({
     mode: "global",
     enabled: () => props.panel.focused,
@@ -222,6 +340,21 @@ export function ViewerPanel(props: {
         run: () => refreshActive(),
       },
       {
+        bind: "o",
+        title: "Open in plannotator",
+        run: () => launchPlannotator(),
+      },
+      {
+        bind: "b",
+        title: "Open artifact in browser",
+        run: () => launchBrowser(),
+      },
+      {
+        bind: "e",
+        title: "Open in $EDITOR",
+        run: () => launchEditor(),
+      },
+      {
         bind: "escape,q",
         title: "Close artifact viewer",
         run: () => props.panel.close(),
@@ -232,44 +365,43 @@ export function ViewerPanel(props: {
   return (
     <box width="100%" height="100%" flexDirection="column" backgroundColor={colors().bgBase}>
       <box
-        height={2}
+        height={3}
         flexShrink={0}
-        flexDirection="row"
+        flexDirection="column"
         paddingLeft={2}
         paddingRight={2}
         border={["bottom"]}
         borderColor={colors().border}
-        gap={2}
       >
-        <box flexDirection="row" flexGrow={1} minWidth={0} gap={1}>
-          <text fg={colors().textBase} attributes={TextAttributes.BOLD} wrapMode="none" truncate>
-            {activeArtifact()?.title ?? "Artifacts"}
-          </text>
-          <Show when={activeEntryPath()}>
-            {(entry) => (
-              <text fg={colors().textMuted} wrapMode="none" truncate>
-                {`· ${entry()}`}
-              </text>
-            )}
-          </Show>
+        <box flexDirection="row" gap={2}>
+          <box flexDirection="row" flexGrow={1} minWidth={0} gap={1}>
+            <text fg={colors().textBase} attributes={TextAttributes.BOLD} wrapMode="none" truncate>
+              {activeArtifact()?.title ?? "Artifacts"}
+            </text>
+            <Show when={activeEntryPath()}>
+              {(entry) => (
+                <text fg={colors().textMuted} wrapMode="none" truncate>
+                  {`· ${entry()}`}
+                </text>
+              )}
+            </Show>
+          </box>
+          <box flexDirection="row" flexShrink={0} gap={1}>
+            <Show when={activeArtifact()}>
+              {(art) => (
+                <text fg={colors().accent} wrapMode="none">
+                  {`[${providerLabel(art().provider)}]`}
+                </text>
+              )}
+            </Show>
+            <text fg={colors().textMuted} wrapMode="none">
+              {`[${scopeLabel()}]`}
+            </text>
+          </box>
         </box>
-        <box flexDirection="row" flexShrink={0} gap={1}>
-          <Show when={activeArtifact()}>
-            {(art) => (
-              <text fg={colors().accent} wrapMode="none">
-                {`[${providerLabel(art().provider)}]`}
-              </text>
-            )}
-          </Show>
-          <text fg={colors().textMuted} wrapMode="none">
-            {`[${scopeLabel()}]`}
-          </text>
-          <text fg={colors().textFaint} wrapMode="none">
-            {isMarkdownEntry(activeEntryPath())
-              ? `f tree · a scope · m ${rawMarkdown() ? "md" : "raw"} · r · Esc/q`
-              : "f tree · a scope · r · Esc/q"}
-          </text>
-        </box>
+        <text fg={colors().textFaint} wrapMode="none" truncate>
+          {hintText()}
+        </text>
       </box>
       <box flexDirection="row" flexGrow={1} minHeight={0}>
         <ContentView
