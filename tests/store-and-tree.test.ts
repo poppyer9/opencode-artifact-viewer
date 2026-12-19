@@ -211,6 +211,28 @@ describe("createArtifactStore", () => {
     stopRoot()
   })
 
+  test("does not fetch project-wide artifacts in current scope when active session is empty", async () => {
+    const fake = createFakeContext({
+      artifacts: [artifact({ id: "art_other", sessionID: "ses_other" })],
+    })
+
+    let store!: ReturnType<typeof createArtifactStore>
+    const stopRoot = createRoot((d) => {
+      store = createArtifactStore(fake.context)
+      return d
+    })
+
+    fake.emitEvent("artifact.updated")
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(fake.calls.list).toHaveLength(0)
+    expect(store.artifacts()).toEqual([])
+
+    store.dispose()
+    stopRoot()
+  })
+
   test("plugin setup wires store and returns cleanup", async () => {
     expect(PLUGIN_ID).toBe("opencode-artifacts")
     expect(SERVER_PLUGIN_ID).toBe("opencode-artifacts")

@@ -23,6 +23,11 @@ export interface ArtifactStore {
   dispose(): void
 }
 
+function scopeCacheKey(scope: SessionScope, rootSessionID: string): string | undefined {
+  if (scope === "all") return "all:*"
+  return rootSessionID ? `current:${rootSessionID}` : undefined
+}
+
 /** Reactive `/api/experimental/artifacts` store with SSE invalidation and root-session resolution. */
 export function createArtifactStore(context: PluginContext): ArtifactStore {
   const [scope, setScopeSignal] = createSignal<SessionScope>("current")
@@ -37,6 +42,9 @@ export function createArtifactStore(context: PluginContext): ArtifactStore {
   let refreshSeq = 0
   let cacheGeneration = 0
   const inFlightContent = new Map<string, Promise<ArtifactContent | undefined>>()
+
+  const withLocation = <T extends Record<string, unknown>>(params: T) =>
+    context.location ? { ...params, location: context.location } : params
 
   const resolveRootSessionID = (sessionID: string): string => {
     if (!sessionID) return ""
@@ -53,17 +61,24 @@ export function createArtifactStore(context: PluginContext): ArtifactStore {
     const seq = ++refreshSeq
     const currentScope = scope()
     const root = resolveRootSessionID(options?.sessionID ?? activeSessionID())
-    const sessionID = currentScope === "current" ? root || undefined : undefined
+    const key = scopeCacheKey(currentScope, root)
+    if (!key) {
+      loadedForKey = undefined
+      setArtifacts([])
+      setError(undefined)
+      setLoading(false)
+      return
+    }
 
+    const sessionID = currentScope === "current" ? root : undefined
     setLoading(true)
     setError(undefined)
     try {
-      const response = await context.client.experimental.artifacts.list({
-        ...(context.location ? { location: context.location } : {}),
-        ...(sessionID ? { sessionID } : {}),
-      })
+      const response = await context.client.experimental.artifacts.list(
+        withLocation(sessionID ? { sessionID } : {}),
+      )
       if (seq !== refreshSeq) return
-      loadedForKey = `${currentScope}:${sessionID ?? "*"}`
+      loadedForKey = key
       setArtifacts(sortArtifactsNewestFirst(response.data ?? []))
       const reloadID = options?.reloadArtifactID ?? trackedArtifactID
       if (reloadID) {
@@ -80,10 +95,8 @@ export function createArtifactStore(context: PluginContext): ArtifactStore {
   const ensureSession = async (sessionID: string) => {
     if (!sessionID) return
     setActiveSessionID(sessionID)
-    const currentScope = scope()
-    const root = resolveRootSessionID(sessionID)
-    const key = `${currentScope}:${currentScope === "current" ? root : "*"}`
-    if (loadedForKey === key) return
+    const key = scopeCacheKey(scope(), resolveRootSessionID(sessionID))
+    if (key && loadedForKey === key) return
     await refresh({ sessionID })
   }
 
@@ -111,10 +124,9 @@ export function createArtifactStore(context: PluginContext): ArtifactStore {
     const gen = cacheGeneration
     const run = async (): Promise<ArtifactContent | undefined> => {
       try {
-        const response = await context.client.experimental.artifacts.get({
-          artifactID,
-          ...(context.location ? { location: context.location } : {}),
-        })
+        const response = await context.client.experimental.artifacts.get(
+          withLocation({ artifactID }),
+        )
         if (gen === cacheGeneration) {
           const next = new Map(contents())
           next.set(artifactID, response.data)
@@ -139,11 +151,7 @@ export function createArtifactStore(context: PluginContext): ArtifactStore {
   }
 
   const loadBinary = (artifactID: string, path: string): Promise<Uint8Array> =>
-    context.client.experimental.artifacts.view({
-      artifactID,
-      path,
-      ...(context.location ? { location: context.location } : {}),
-    })
+    context.client.experimental.artifacts.view(withLocation({ artifactID, path }))
 
   const unsubscribe = context.data.on("artifact.updated", () => {
     cacheGeneration++

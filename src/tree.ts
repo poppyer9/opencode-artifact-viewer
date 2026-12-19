@@ -47,15 +47,6 @@ export function sortArtifactsNewestFirst(artifacts: readonly ArtifactInfo[]): Ar
   return [...artifacts].sort((a, b) => b.time.updated - a.time.updated || a.id.localeCompare(b.id))
 }
 
-function resolveContent(
-  artifactId: string,
-  contentById?: ReadonlyMap<string, ArtifactContent> | Record<string, ArtifactContent>,
-): ArtifactContent | undefined {
-  if (!contentById) return undefined
-  if (contentById instanceof Map) return contentById.get(artifactId)
-  return (contentById as Record<string, ArtifactContent>)[artifactId]
-}
-
 function buildEntries(artifact: ArtifactInfo, content: ArtifactContent | undefined): {
   entries: ArtifactEntryNode[]
   isMultiFile: boolean
@@ -98,7 +89,7 @@ function buildEntries(artifact: ArtifactInfo, content: ArtifactContent | undefin
 /** Group Artifacts by provider, newest-updated first, hiding group headers for a single provider. */
 export function buildArtifactTree(
   artifacts: readonly ArtifactInfo[],
-  contentById?: ReadonlyMap<string, ArtifactContent> | Record<string, ArtifactContent>,
+  contentById?: ReadonlyMap<string, ArtifactContent>,
 ): ArtifactTree {
   const sorted = sortArtifactsNewestFirst(artifacts)
   const byProvider = new Map<string, ArtifactNode[]>()
@@ -110,7 +101,7 @@ export function buildArtifactTree(
       list = []
       byProvider.set(provider, list)
     }
-    const content = resolveContent(artifact.id, contentById)
+    const content = contentById?.get(artifact.id)
     const { entries, isMultiFile } = buildEntries(artifact, content)
     list.push({
       kind: "artifact",
