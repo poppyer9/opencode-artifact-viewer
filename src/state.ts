@@ -7,7 +7,6 @@ export const ARTIFACTS_PANEL_NAME = "artifacts"
 export interface ArtifactSelection {
   readonly selectedArtifactId: () => string | undefined
   readonly selectedEntryPath: () => string | undefined
-  selectArtifact(artifact: ArtifactInfo, entryPath?: string): void
   openArtifact(artifact: ArtifactInfo, entryPath?: string): Promise<boolean>
 }
 
@@ -16,14 +15,10 @@ export function createArtifactSelection(context: PluginContext, store: ArtifactS
   const [selectedArtifactId, setSelectedArtifactId] = createSignal<string | undefined>(undefined)
   const [selectedEntryPath, setSelectedEntryPath] = createSignal<string | undefined>(undefined)
 
-  const selectArtifact = (artifact: ArtifactInfo, entryPath?: string) => {
+  const openArtifact = async (artifact: ArtifactInfo, entryPath?: string): Promise<boolean> => {
     setSelectedArtifactId(artifact.id)
     setSelectedEntryPath(entryPath ?? artifact.entry)
     store.setTrackedArtifactID(artifact.id)
-  }
-
-  const openArtifact = async (artifact: ArtifactInfo, entryPath?: string): Promise<boolean> => {
-    selectArtifact(artifact, entryPath)
     context.ui.dialog?.clear()
     const opened = context.ui.panel.open(ARTIFACTS_PANEL_NAME, { presentation: "fullscreen" })
     await store.loadContent(artifact.id)
@@ -33,7 +28,6 @@ export function createArtifactSelection(context: PluginContext, store: ArtifactS
   return {
     selectedArtifactId,
     selectedEntryPath,
-    selectArtifact,
     openArtifact,
   }
 }

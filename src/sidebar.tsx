@@ -23,6 +23,26 @@ function leftClick(handler: () => void) {
   }
 }
 
+function ArtifactTitleRow(props: {
+  readonly label: string
+  readonly selected: boolean
+  readonly colors: { readonly base: string; readonly accent: string }
+  readonly onClick: () => void
+}) {
+  return (
+    <box flexDirection="row" paddingLeft={1} onMouseUp={leftClick(props.onClick)}>
+      <text
+        fg={props.selected ? props.colors.accent : props.colors.base}
+        attributes={props.selected ? TextAttributes.BOLD : 0}
+        wrapMode="none"
+        truncate
+      >
+        {props.label}
+      </text>
+    </box>
+  )
+}
+
 /** Compact, foldable Artifact Sidebar tree mounted in OpenCode's `sidebar.content` slot. */
 export function ArtifactSidebar(props: {
   readonly sessionID: string
@@ -60,39 +80,21 @@ export function ArtifactSidebar(props: {
       <Show
         when={node.isMultiFile}
         fallback={
-          <box
-            flexDirection="row"
-            paddingLeft={1}
-            onMouseUp={leftClick(() => {
-              void props.selection.openArtifact(node.artifact)
-            })}
-          >
-            <text
-              fg={isSelected() ? colors().accent : colors().base}
-              attributes={isSelected() ? TextAttributes.BOLD : 0}
-              wrapMode="none"
-              truncate
-            >
-              {`• ${node.artifact.title}`}
-            </text>
-          </box>
+          <ArtifactTitleRow
+            label={`• ${node.artifact.title}`}
+            selected={isSelected()}
+            colors={colors()}
+            onClick={() => void props.selection.openArtifact(node.artifact)}
+          />
         }
       >
         <box flexDirection="column">
-          <box
-            flexDirection="row"
-            paddingLeft={1}
-            onMouseUp={leftClick(() => toggleArtifact(node.artifact.id))}
-          >
-            <text
-              fg={isSelected() ? colors().accent : colors().base}
-              attributes={isSelected() ? TextAttributes.BOLD : 0}
-              wrapMode="none"
-              truncate
-            >
-              {`${isArtifactOpen(node.artifact.id) ? "▼" : "▶"} ${node.artifact.title}`}
-            </text>
-          </box>
+          <ArtifactTitleRow
+            label={`${isArtifactOpen(node.artifact.id) ? "▼" : "▶"} ${node.artifact.title}`}
+            selected={isSelected()}
+            colors={colors()}
+            onClick={() => toggleArtifact(node.artifact.id)}
+          />
           <Show when={isArtifactOpen(node.artifact.id)}>
             <For each={node.entries}>
               {(entry) => {
