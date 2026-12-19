@@ -1,0 +1,52 @@
+{
+  "name": "opencode-artifacts",
+  "version": "0.1.0",
+  "description": "OpenCode v2 TUI artifact browsing and review plugin consuming /api/experimental/artifacts.",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "tui",
+    "artifacts",
+    "viewer",
+    "plannotator"
+  ],
+  "exports": {
+    ".": "./src/server.ts",
+    "./tui": "./dist/tui.js"
+  },
+  "files": [
+    "index.tsx",
+    "server.ts",
+    "tui.ts",
+    "src",
+    "dist",
+    "docs",
+    "GLOSSARY.md",
+    "scripts"
+  ],
+  "scripts": {
+    "test": "bun test --conditions=browser tests/",
+    "typecheck": "tsc --noEmit",
+    "check": "bun run test && bun run typecheck",
+    "build": "bun run scripts/build-tui.ts",
+    "prepack": "bun run build",
+    "prepublishOnly": "bun run check",
+    "prepare": "bun run build"
+  },
+  "dependencies": {
+    "solid-js": "^1.9.0"
+  },
+  "peerDependencies": {
+    "@opentui/core": ">=0.6.6",
+    "@opentui/solid": ">=0.6.6"
+  },
+  "devDependencies": {
+    "@opentui/core": "^0.6.6",
+    "@opentui/solid": "^0.6.6",
+    "@types/bun": "^1.4.3",
+    "@types/node": "^26.6.5",
+    "typescript": "^7.0.2"
+  }
+}
