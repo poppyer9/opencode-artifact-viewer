@@ -1,6 +1,6 @@
 /** @jsxImportSource @opentui/solid */
 import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core"
-import { createEffect, createMemo, createSignal, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import { classifyContent, ContentView, isMarkdownEntry } from "./content-view.tsx"
 import { parseOptions } from "./options.ts"
 import {
@@ -11,6 +11,7 @@ import {
   type ReviewerDeps,
 } from "./reviewers.ts"
 import { createReviewerStatusTracker, type ArtifactSelection, type ReviewerStatusTracker } from "./state.ts"
+import { PLUGIN_VERSION } from "./server.ts"
 import type { ArtifactStore } from "./store.ts"
 import { panelThemeColors } from "./theme.ts"
 import { providerLabel } from "./tree.ts"
@@ -252,16 +253,29 @@ export function ViewerPanel(props: {
     )
   }
 
-  const hintText = () => {
-    const parts: string[] = []
-    if (plannotatorCommand()) parts.push("o: plannotator")
-    parts.push("e: editor", "b: browser", "f tree", "a scope")
-    if (isMarkdownEntry(activeEntryPath())) {
-      parts.push(`m ${rawMarkdown() ? "md" : "raw"}`)
-    }
-    parts.push("r", "Esc/q")
-    return parts.join(" · ")
+  interface FooterHint {
+    readonly key: string
+    readonly label: string
   }
+
+  const hintItems = createMemo((): FooterHint[] => {
+    const items: FooterHint[] = []
+    if (plannotatorCommand()) items.push({ key: "o", label: "plannotator" })
+    items.push(
+      { key: "e", label: "editor" },
+      { key: "b", label: "browser" },
+      { key: "f", label: "tree" },
+      { key: "a", label: "scope" },
+    )
+    if (isMarkdownEntry(activeEntryPath())) {
+      items.push({ key: "m", label: rawMarkdown() ? "md" : "raw" })
+    }
+    items.push({ key: "r", label: "refresh" }, { key: "Esc/q", label: "close" })
+    return items
+  })
+
+  const hintWidth = () =>
+    hintItems().reduce((sum, item, index) => sum + (index > 0 ? 2 : 0) + item.key.length + 1 + item.label.length, 0)
 
   props.context.keymap.layer(() => ({
     mode: "global",
@@ -365,7 +379,11 @@ export function ViewerPanel(props: {
     return Boolean(art && entry && entry !== art.title)
   }
 
+  const versionLabel = `v${PLUGIN_VERSION}`
   const footerStatus = () => reviewerStatus.text() ?? ""
+  // Only show the idle version when it fits without clipping or squeezing hints.
+  const idleVersion = () => (props.panel.width >= hintWidth() + versionLabel.length + 6 ? versionLabel : "")
+  const footerLeftText = () => footerStatus() || idleVersion()
 
   return (
     <box width="100%" height="100%" flexDirection="column" backgroundColor={colors().bgBase}>
@@ -446,20 +464,32 @@ export function ViewerPanel(props: {
         border={["top"]}
         borderColor={colors().border}
       >
-        <box flexGrow={1} flexShrink={footerStatus() ? 1 : 0} minWidth={0}>
+        <box flexGrow={1} flexShrink={footerStatus() ? 1 : 100} minWidth={0}>
           <text
-            fg={colors().accent}
+            fg={footerStatus() ? colors().accent : colors().textFaint}
             attributes={footerStatus() ? TextAttributes.BOLD : 0}
             wrapMode="none"
             truncate
           >
-            {footerStatus()}
+            {footerLeftText()}
           </text>
         </box>
         {/* Give active status shrink priority over trailing shortcut hints on narrow terminals. */}
         <box flexShrink={footerStatus() ? 100 : 1} minWidth={0}>
-          <text fg={colors().textFaint} wrapMode="none" truncate>
-            {hintText()}
+          <text wrapMode="none" truncate>
+            <For each={hintItems()}>
+              {(item, index) => (
+                <>
+                  <Show when={index() > 0}>
+                    <span style={{ fg: colors().textFaint }}>{"  "}</span>
+                  </Show>
+                  <span style={{ fg: colors().textMuted }}>
+                    <b>{item.key}</b>
+                  </span>
+                  <span style={{ fg: colors().textFaint }}>{` ${item.label}`}</span>
+                </>
+              )}
+            </For>
           </text>
         </box>
       </box>

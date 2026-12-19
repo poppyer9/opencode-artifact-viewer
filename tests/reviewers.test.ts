@@ -618,7 +618,7 @@ describe("openInEditor", () => {
 })
 
 describe("ViewerPanel external reviewer wiring (Plugin.Context seam)", () => {
-  test("shows o: plannotator hint when detected, routes o/b/e keys, and blocks o/e on binary entries", async () => {
+  test("shows o plannotator hint when detected, routes o/b/e keys, and blocks o/e on binary entries", async () => {
     const mdArt = artifact({
       id: "art_plan",
       sessionID: "ses_review",
@@ -672,9 +672,9 @@ describe("ViewerPanel external reviewer wiring (Plugin.Context seam)", () => {
     const view = await mountViewerHost(fake)
     const openCmd = fake.getCommands().find((c) => c.id === "artifacts.open")!
     await openCmd.run("")
-    const frame = await waitForRendered(view, (f) => f.includes("Implementation Plan") && f.includes("o: plannotator"))
-    expect(frame).toContain("e: editor")
-    expect(frame).toContain("b: browser")
+    const frame = await waitForRendered(view, (f) => f.includes("Implementation Plan") && f.includes("o plannotator"))
+    expect(frame).toContain("e editor")
+    expect(frame).toContain("b browser")
 
     // Pressing o runs plannotator and sends Review Feedback to panel.sessionID
     await fake.triggerKey("o")
@@ -725,7 +725,7 @@ describe("ViewerPanel external reviewer wiring (Plugin.Context seam)", () => {
     await cleanup?.()
   })
 
-  test("hides o: plannotator hint when unavailable or disabled and respects feedbackMode='clipboard'", async () => {
+  test("hides o plannotator hint when unavailable or disabled and respects feedbackMode='clipboard'", async () => {
     const makePlan = (sessionID: string) =>
       artifact({
         id: "art_plan",
@@ -752,8 +752,8 @@ describe("ViewerPanel external reviewer wiring (Plugin.Context seam)", () => {
     })
     const view1 = await mountViewerHost(fakeDisabled)
     await fakeDisabled.getCommands().find((c) => c.id === "artifacts.open")!.run("")
-    const frame1 = await waitForRendered(view1, (f) => f.includes("e: editor"))
-    expect(frame1).not.toContain("o: plannotator")
+    const frame1 = await waitForRendered(view1, (f) => f.includes("e editor"))
+    expect(frame1).not.toContain("o plannotator")
     expect(whichCalled).toBe(0)
 
     await fakeDisabled.triggerKey("o")
@@ -773,8 +773,8 @@ describe("ViewerPanel external reviewer wiring (Plugin.Context seam)", () => {
     const cleanup2 = await plugin.setup(fakeMissing.context, { which: () => null })
     const view2 = await mountViewerHost(fakeMissing)
     await fakeMissing.getCommands().find((c) => c.id === "artifacts.open")!.run("")
-    const frame2 = await waitForRendered(view2, (f) => f.includes("e: editor"))
-    expect(frame2).not.toContain("o: plannotator")
+    const frame2 = await waitForRendered(view2, (f) => f.includes("e editor"))
+    expect(frame2).not.toContain("o plannotator")
 
     await fakeMissing.triggerKey("o")
     await view2.renderOnce()
@@ -806,7 +806,7 @@ describe("ViewerPanel external reviewer wiring (Plugin.Context seam)", () => {
     })
     const view3 = await mountViewerHost(fakeClip)
     await fakeClip.getCommands().find((c) => c.id === "artifacts.open")!.run("")
-    await waitForRendered(view3, (f) => f.includes("o: plannotator"))
+    await waitForRendered(view3, (f) => f.includes("o plannotator"))
     await fakeClip.triggerKey("o")
     await waitForCondition(() => copied.length === 1)
     expect(fakeClip.prompts).toHaveLength(0)
@@ -852,7 +852,8 @@ describe("ViewerPanel external reviewer wiring (Plugin.Context seam)", () => {
     const view = await mountViewerHost(fake, { width: 110, height: 20 })
     const openCmd = fake.getCommands().find((c) => c.id === "artifacts.open")!
     await openCmd.run("")
-    await waitForRendered(view, (f) => f.includes("Architecture Plan"))
+    const idleFrame = await waitForRendered(view, (f) => f.includes("Architecture Plan"))
+    expect(idleFrame.trimEnd().split("\n").at(-1)).toContain("v0.1.0")
 
     await fake.triggerKey("o")
     await started
@@ -860,13 +861,15 @@ describe("ViewerPanel external reviewer wiring (Plugin.Context seam)", () => {
     const startingFrame = await waitForRendered(view, (f) => f.includes("Starting plannotator…"))
     const startingFooter = startingFrame.trimEnd().split("\n").at(-1)!
     expect(startingFooter).toContain("Starting plannotator…")
-    expect(startingFooter).toContain("o: plannotator")
+    expect(startingFooter).not.toContain("v0.1.0")
+    expect(startingFooter).toContain("o plannotator")
 
     emitStderrLine?.("  Plannotator session ready: http://127.0.0.1:51234")
     const readyFrame = await waitForRendered(view, (f) => f.includes("Plannotator ready · http://127.0.0.1:51234"))
     const readyFooter = readyFrame.trimEnd().split("\n").at(-1)!
     expect(readyFooter).toContain("Plannotator ready · http://127.0.0.1:51234")
-    expect(readyFooter).toContain("o: plannotator")
+    expect(readyFooter).not.toContain("v0.1.0")
+    expect(readyFooter).toContain("o plannotator")
 
     // Closing and reopening panel while plannotator is running preserves the live status
     await fake.triggerKey("escape")
@@ -877,7 +880,9 @@ describe("ViewerPanel external reviewer wiring (Plugin.Context seam)", () => {
 
     resolveRun({ exitCode: 0, stdout: JSON.stringify({ decision: "approved" }), stderr: "" })
     const doneFrame = await waitForRendered(view, (f) => !f.includes("Plannotator ready"))
-    expect(doneFrame.trimEnd().split("\n").at(-1)).toContain("Esc/q")
+    const doneFooter = doneFrame.trimEnd().split("\n").at(-1)!
+    expect(doneFooter).toContain("v0.1.0")
+    expect(doneFooter).toContain("Esc/q close")
 
     await view.dispose()
     await cleanup?.()

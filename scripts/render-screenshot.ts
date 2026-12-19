@@ -338,7 +338,7 @@ async function captureViewerHtml(): Promise<string> {
         f.includes("Viewer Architecture") &&
         f.includes("Latency Benchmark Report") &&
         f.includes("index.html") &&
-        f.includes("o: plannotator"),
+        f.includes("o plannotator"),
     )
     return frameToHtml(frame, "opencode — /artifact (Viewer Panel)")
   } finally {

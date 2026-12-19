@@ -106,10 +106,12 @@ describe("Viewer Panel (session.panel)", () => {
     expect(lines[0]).toContain("Architecture Plan")
     expect(lines[0]).toContain("· plan.md")
     expect(lines[0]).not.toContain("Esc/q")
-    expect(lines[1]).not.toContain("e: editor")
-    expect(lines.at(-1)).toContain("e: editor")
-    expect(lines.at(-1)).toContain("b: browser")
-    expect(lines.at(-1)).toContain("Esc/q")
+    expect(lines[1]).not.toContain("e editor")
+    expect(lines.at(-1)).toContain("e editor")
+    expect(lines.at(-1)).toContain("b browser")
+    expect(lines.at(-1)).toContain("r refresh")
+    expect(lines.at(-1)).toContain("Esc/q close")
+    expect(lines.at(-1)).not.toContain(" · r · ")
     expect(fake.layers.length).toBe(baseLayers + 1)
 
     // Esc closes panel and disposes panel keymap layer
@@ -550,14 +552,53 @@ describe("Viewer Panel (session.panel)", () => {
     const view = await mountViewerHost(fake, { width: 55, height: 12 })
 
     await fake.getCommands().find((c) => c.id === "artifacts.open")!.run("")
-    const frame = await waitForRendered(view, (f) => f.includes("o: plannotator"))
+    const frame = await waitForRendered(view, (f) => f.includes("o plannotator"))
     const footer = frame.trimEnd().split("\n").at(-1)!
     expect(footer.length).toBeLessThanOrEqual(55)
-    expect(footer).toContain("o: plannotator")
+    expect(footer).toContain("o plannotator")
     expect(footer).toContain("...")
     expect(footer).toContain("Esc/q")
+    expect(footer).not.toContain("v0.1.0")
 
     await view.dispose()
     await cleanup?.()
+  })
+
+  test("shows idle plugin version in bottom-left footer when wide enough and hides it when squeezed", async () => {
+    const plan = artifact({ id: "art_ver", title: "Plan", entry: "plan.md" })
+    const fake = createFakeContext({
+      sessionID: "ses_root",
+      artifacts: [plan],
+      contents: { art_ver: { info: plan, files: { "plan.md": "Body" } } },
+    })
+
+    // 100 cols: 82 (hints) + 6 (v0.1.0) + 6 (padding/gap) = 94 <= 100 -> shows full version
+    const cleanupWide = await plugin.setup(fake.context, { which: () => "/usr/bin/plannotator" })
+    const wideView = await mountViewerHost(fake, { width: 100, height: 12 })
+    await fake.getCommands().find((c) => c.id === "artifacts.open")!.run("")
+    const wideFrame = await waitForRendered(wideView, (f) => f.includes("Esc/q close"))
+    const wideFooter = wideFrame.trimEnd().split("\n").at(-1)!
+    expect(wideFooter).toContain("v0.1.0")
+    expect(wideFooter).toContain("o plannotator")
+    expect(wideFooter).toContain("Esc/q close")
+    await wideView.dispose()
+    await cleanupWide?.()
+
+    // 90 cols: 82 + 6 + 6 = 94 > 90 -> hides version cleanly instead of clipping it
+    const fakeNarrow = createFakeContext({
+      sessionID: "ses_root",
+      artifacts: [plan],
+      contents: { art_ver: { info: plan, files: { "plan.md": "Body" } } },
+    })
+    const cleanupNarrow = await plugin.setup(fakeNarrow.context, { which: () => "/usr/bin/plannotator" })
+    const narrowView = await mountViewerHost(fakeNarrow, { width: 90, height: 12 })
+    await fakeNarrow.getCommands().find((c) => c.id === "artifacts.open")!.run("")
+    const narrowFrame = await waitForRendered(narrowView, (f) => f.includes("Esc/q close"))
+    const narrowFooter = narrowFrame.trimEnd().split("\n").at(-1)!
+    expect(narrowFooter).not.toContain("v0.1.0")
+    expect(narrowFooter).toContain("o plannotator")
+    expect(narrowFooter).toContain("Esc/q close")
+    await narrowView.dispose()
+    await cleanupNarrow?.()
   })
 })
