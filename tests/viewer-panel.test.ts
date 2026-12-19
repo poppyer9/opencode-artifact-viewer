@@ -100,7 +100,10 @@ describe("Viewer Panel (session.panel)", () => {
       view,
       (f) => f.includes("Architecture Plan") && f.includes("Scratch Notes") && f.includes("Ship vertical slices."),
     )
-    expect(frame).toContain("Current Session")
+    expect(frame).not.toContain("Current Session")
+    expect(frame).not.toContain("All Project Artifacts")
+    expect(frame).toContain("[Artifacts]")
+    expect(frame).toContain("Session / All")
     expect(frame).toContain("Artifacts")
     expect(frame).toContain("Scratch")
     expect(frame).toContain("Ship vertical slices.")
@@ -176,26 +179,43 @@ describe("Viewer Panel (session.panel)", () => {
     await fake.triggerKey("f")
     await waitForRendered(view, (f) => f.includes("Artifacts (1)"))
 
-    // a toggles Session Scope -> All Project Artifacts
+    // a toggles Session Scope -> All Project Artifacts (highlighted in TreeView header, no top-right badge)
     await fake.triggerKey("a")
     const allFrame = await waitForRendered(
       view,
-      (f) => f.includes("All Project Artifacts") && f.includes("Project Spec"),
+      (f) => f.includes("Artifacts (2)") && f.includes("Project Spec"),
     )
-    expect(allFrame).toContain("Artifacts (2)")
+    expect(allFrame).not.toContain("All Project Artifacts")
+    expect(allFrame).toContain("Session / All")
+    const treeHeaderLineIndex = allFrame.split("\n").findIndex((line) => line.includes("Session / All"))
+    expect(treeHeaderLineIndex).toBeGreaterThanOrEqual(0)
+    const allHeaderSpans = view.captureSpans().lines[treeHeaderLineIndex]!.spans
+    const allSpan = allHeaderSpans.find((s) => s.text.includes("All"))
+    const sessionSpan = allHeaderSpans.find((s) => s.text.includes("Session"))
+    expect(Boolean((allSpan?.attributes ?? 0) & TextAttributes.BOLD)).toBe(true)
+    expect(Boolean((sessionSpan?.attributes ?? 0) & TextAttributes.BOLD)).toBe(false)
 
-    // Select Project Spec via click or tree, then toggle back to Current Session -> falls back to currentArt
+    // Select Project Spec via click in tree, then click Session in TreeView header -> falls back to currentArt
     const specRowY = allFrame.split("\n").findIndex((line) => line.includes("Project Spec"))
     expect(specRowY).toBeGreaterThanOrEqual(0)
     await view.mockMouse.click(80, specRowY)
     await waitForRendered(view, (f) => f.includes("Other session body"))
 
-    await fake.triggerKey("a")
+    const sessionClickX = allFrame.split("\n")[treeHeaderLineIndex]!.indexOf("Session") + 1
+    await view.mockMouse.click(sessionClickX, treeHeaderLineIndex)
     const backFrame = await waitForRendered(
       view,
-      (f) => f.includes("Current Session") && f.includes("Current session body"),
+      (f) => f.includes("Artifacts (1)") && f.includes("Current session body"),
     )
     expect(backFrame).not.toContain("Project Spec")
+    expect(backFrame).not.toContain("Current Session")
+
+    // Clicking All in TreeView header switches back to all scope
+    const allClickX = backFrame.split("\n")[treeHeaderLineIndex]!.indexOf("All") + 1
+    await view.mockMouse.click(allClickX, treeHeaderLineIndex)
+    await waitForRendered(view, (f) => f.includes("Artifacts (2)") && f.includes("Project Spec"))
+    await fake.triggerKey("a")
+    await waitForRendered(view, (f) => f.includes("Artifacts (1)") && f.includes("Current session body"))
 
     // r manually refreshes list and reloads active artifact content
     const listBefore = fake.calls.list.length
@@ -638,8 +658,9 @@ describe("Viewer Panel (session.panel)", () => {
       view,
       (f) => f.includes("No artifacts in this session.") && f.includes("Press a to show All Project Artifacts"),
     )
-    expect(emptyFrame).toContain("Current Session")
+    expect(emptyFrame).not.toContain("Current Session")
     expect(emptyFrame).toContain("Artifacts (0)")
+    expect(emptyFrame).toContain("Session / All")
     expect(emptyFrame).toContain("e editor")
     expect(emptyFrame).toContain("a scope")
     expect(fake.toasts).toEqual([])
@@ -648,18 +669,18 @@ describe("Viewer Panel (session.panel)", () => {
     await fake.triggerKey("a")
     const projectFrame = await waitForRendered(
       view,
-      (f) => f.includes("All Project Artifacts") && f.includes("Project spec body"),
+      (f) => f.includes("Artifacts (1)") && f.includes("Project spec body"),
     )
-    expect(projectFrame).toContain("Artifacts (1)")
+    expect(projectFrame).not.toContain("All Project Artifacts")
     expect(projectFrame).toContain("Project Spec")
 
     // Press a again -> returns to Current Session empty state cleanly
     await fake.triggerKey("a")
     const backEmptyFrame = await waitForRendered(
       view,
-      (f) => f.includes("Current Session") && f.includes("No artifacts in this session."),
+      (f) => f.includes("Artifacts (0)") && f.includes("No artifacts in this session."),
     )
-    expect(backEmptyFrame).toContain("Artifacts (0)")
+    expect(backEmptyFrame).not.toContain("Current Session")
     expect(backEmptyFrame).not.toContain("Project spec body")
 
     await view.dispose()
@@ -676,8 +697,9 @@ describe("Viewer Panel (session.panel)", () => {
     await fakeAllEmpty.triggerKey("a")
     const allEmptyFrame = await waitForRendered(
       emptyView,
-      (f) => f.includes("All Project Artifacts") && f.includes("No artifacts in this project."),
+      (f) => f.includes("No artifacts in this project."),
     )
+    expect(allEmptyFrame).not.toContain("All Project Artifacts")
     expect(allEmptyFrame).toContain("Press a to return to Current Session")
 
     await emptyView.dispose()

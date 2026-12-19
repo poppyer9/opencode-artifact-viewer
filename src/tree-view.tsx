@@ -3,7 +3,7 @@ import { TextAttributes } from "@opentui/core"
 import { For, Show } from "solid-js"
 import { leftClick, panelThemeColors } from "./theme.ts"
 import type { ArtifactEntryNode, ArtifactNode, ArtifactTree } from "./tree.ts"
-import type { ArtifactInfo, PluginContext } from "./types.ts"
+import type { ArtifactInfo, PluginContext, SessionScope } from "./types.ts"
 
 export interface TreeCursor {
   readonly artifactId: string
@@ -56,12 +56,14 @@ export function flattenTreeRows(
 export function TreeView(props: {
   readonly context: PluginContext
   readonly tree: ArtifactTree
+  readonly scope: SessionScope
   readonly width: number
   readonly focused: boolean
   readonly selectedArtifactId: string | undefined
   readonly selectedEntryPath: string | undefined
   readonly cursor: TreeCursor | undefined
   readonly collapsedArtifacts: Readonly<Record<string, boolean>>
+  readonly onSetScope: (scope: SessionScope) => void
   readonly onSelectArtifact: (artifact: ArtifactInfo, entryPath?: string) => void
   readonly onToggleArtifact: (artifactId: string) => void
 }) {
@@ -87,10 +89,38 @@ export function TreeView(props: {
       paddingTop={1}
       paddingBottom={1}
     >
-      <box flexDirection="row" marginBottom={1}>
-        <text fg={props.focused ? colors().accent : colors().textMuted} attributes={TextAttributes.BOLD} wrapMode="none" flexGrow={1}>
+      <box flexDirection="row" gap={1} marginBottom={1}>
+        <text
+          fg={props.focused ? colors().accent : colors().textMuted}
+          attributes={TextAttributes.BOLD}
+          wrapMode="none"
+          truncate
+          flexGrow={1}
+          minWidth={0}
+        >
           {`Artifacts (${props.tree.totalCount})`}
         </text>
+        <box flexDirection="row" flexShrink={0}>
+          <text
+            fg={props.scope === "current" ? colors().textBase : colors().textMuted}
+            attributes={props.scope === "current" ? TextAttributes.BOLD : 0}
+            wrapMode="none"
+            onMouseUp={leftClick(() => props.onSetScope("current"))}
+          >
+            Session
+          </text>
+          <text fg={colors().textFaint} wrapMode="none">
+            {" / "}
+          </text>
+          <text
+            fg={props.scope === "all" ? colors().warning : colors().textFaint}
+            attributes={props.scope === "all" ? TextAttributes.BOLD : 0}
+            wrapMode="none"
+            onMouseUp={leftClick(() => props.onSetScope("all"))}
+          >
+            All
+          </text>
+        </box>
       </box>
       <scrollbox flexGrow={1} minHeight={0}>
         <For each={props.tree.groups}>

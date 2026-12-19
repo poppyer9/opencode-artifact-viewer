@@ -47,7 +47,7 @@ export function ArtifactSidebar(props: {
 
   const colors = () => {
     const c = panelThemeColors(props.context)
-    return { base: c.textBase, muted: c.textMuted, accent: c.accent }
+    return { base: c.textBase, muted: c.textMuted, faint: c.textFaint, accent: c.accent, warning: c.warning }
   }
   const tree = () => props.store.tree()
 
@@ -115,13 +115,41 @@ export function ArtifactSidebar(props: {
   return (
     <Show when={tree().totalCount > 0}>
       <box flexDirection="column" flexShrink={0}>
-        <box
-          flexDirection="row"
-          onMouseUp={leftClick(() => setSectionOpen((open) => !open))}
-        >
-          <text fg={colors().base} attributes={TextAttributes.BOLD} wrapMode="none">
-            {`${sectionOpen() ? "▼" : "▶"} Artifacts (${tree().totalCount})`}
-          </text>
+        <box flexDirection="row" gap={1}>
+          <box
+            flexGrow={1}
+            minWidth={0}
+            onMouseUp={leftClick(() => setSectionOpen((open) => !open))}
+          >
+            <text fg={colors().base} attributes={TextAttributes.BOLD} wrapMode="none" truncate>
+              {`${sectionOpen() ? "▼" : "▶"} Artifacts (${tree().totalCount})`}
+            </text>
+          </box>
+          <box flexDirection="row" flexShrink={0}>
+            <text
+              fg={props.store.scope() === "current" ? colors().base : colors().muted}
+              attributes={props.store.scope() === "current" ? TextAttributes.BOLD : 0}
+              wrapMode="none"
+              onMouseUp={leftClick(() => {
+                void props.store.setScope("current")
+              })}
+            >
+              Session
+            </text>
+            <text fg={colors().faint} wrapMode="none">
+              {" / "}
+            </text>
+            <text
+              fg={props.store.scope() === "all" ? colors().warning : colors().faint}
+              attributes={props.store.scope() === "all" ? TextAttributes.BOLD : 0}
+              wrapMode="none"
+              onMouseUp={leftClick(() => {
+                void props.store.setScope("all")
+              })}
+            >
+              All
+            </text>
+          </box>
         </box>
         <Show when={sectionOpen()}>
           <box flexDirection="column">

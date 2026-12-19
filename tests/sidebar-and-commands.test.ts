@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { TextAttributes } from "@opentui/core"
 import { createSignal } from "solid-js"
 import { testRender } from "@opentui/solid"
 import plugin from "../src/plugin.tsx"
@@ -289,6 +290,145 @@ describe("Artifact Sidebar (sidebar.content)", () => {
 
     await view.dispose()
     await app.dispose()
+    await cleanup?.()
+  })
+
+  test("toggles Session / All from the sidebar header and auto-hides when switching back to an empty session", async () => {
+    const curr = artifact({
+      id: "art_curr",
+      sessionID: "ses_root",
+      title: "Current Plan",
+      time: { created: 10, updated: 200 },
+    })
+    const other = artifact({
+      id: "art_other",
+      sessionID: "ses_other",
+      title: "Project Spec",
+      time: { created: 20, updated: 300 },
+    })
+    const fake = createFakeContext({
+      sessionID: "ses_root",
+      artifacts: [curr, other],
+    })
+    const cleanup = await plugin.setup(fake.context)
+    const sidebarSlot = fake.slots.get("sidebar.content")?.[0]
+    expect(sidebarSlot).toBeDefined()
+
+    const [sid, setSid] = createSignal("ses_root")
+    const view = await testRender(
+      () =>
+        sidebarSlot!({
+          get sessionID() {
+            return sid()
+          },
+        }) as never,
+      { width: 34, height: 12 },
+    )
+
+    await view.waitForFrame((f) => f.includes("Current Plan"))
+    const initialLines = view.captureCharFrame().split("\n")
+    expect(initialLines[0]).toContain("▼ Artifacts (1)")
+    expect(initialLines[0]).toContain("Session / All")
+    expect(view.captureCharFrame()).not.toContain("Project Spec")
+
+    // Default current scope: Session is bold, All is faint/unbolded
+    const initialSpans = view.captureSpans().lines[0]!.spans
+    const sessionInitSpan = initialSpans.find((s) => s.text.includes("Session"))
+    const allInitSpan = initialSpans.find((s) => s.text.includes("All"))
+    expect(Boolean((sessionInitSpan?.attributes ?? 0) & TextAttributes.BOLD)).toBe(true)
+    expect(Boolean((allInitSpan?.attributes ?? 0) & TextAttributes.BOLD)).toBe(false)
+
+    // Click All -> switches to All Project Artifacts and highlights All in warning bold
+    const allX = initialLines[0]!.indexOf("All") + 1
+    await view.mockMouse.click(allX, 0)
+    await view.waitForFrame((f) => f.includes("▼ Artifacts (2)") && f.includes("Project Spec"))
+
+    const allSpans = view.captureSpans().lines[0]!.spans
+    const sessionAllSpan = allSpans.find((s) => s.text.includes("Session"))
+    const allActiveSpan = allSpans.find((s) => s.text.includes("All"))
+    expect(Boolean((sessionAllSpan?.attributes ?? 0) & TextAttributes.BOLD)).toBe(false)
+    expect(Boolean((allActiveSpan?.attributes ?? 0) & TextAttributes.BOLD)).toBe(true)
+    expect(allActiveSpan?.fg.toInts()).not.toEqual(allInitSpan?.fg.toInts())
+
+    // Clicking All again is idempotent (stays on All, does not fold)
+    await view.mockMouse.click(allX, 0)
+    await view.renderOnce()
+    expect(view.captureCharFrame()).toContain("▼ Artifacts (2)")
+    expect(view.captureCharFrame()).toContain("Project Spec")
+
+    // Switch to empty session while scope is still "all", then click Session -> auto-hides sidebar
+    setSid("ses_empty")
+    await view.renderOnce()
+    expect(view.captureCharFrame()).toContain("Project Spec")
+
+    const allHeaderLine = view.captureCharFrame().split("\n")[0]!
+    const sessionX = allHeaderLine.indexOf("Session") + 1
+    await view.mockMouse.click(sessionX, 0)
+    await view.waitForFrame((f) => f.trim() === "")
+
+    await view.dispose()
+    await cleanup?.()
+  })
+
+  test("shares Session / All state between ViewerPanel and ArtifactSidebar after closing fullscreen", async () => {
+    const projectArt = artifact({
+      id: "art_proj",
+      sessionID: "ses_other",
+      title: "Project Spec",
+      entry: "spec.txt",
+      time: { created: 20, updated: 300 },
+    })
+    const fake = createFakeContext({
+      sessionID: "ses_empty",
+      artifacts: [projectArt],
+      contents: {
+        art_proj: { info: projectArt, files: { "spec.txt": "Project spec body" } },
+      },
+    })
+    const cleanup = await plugin.setup(fake.context)
+    const appSlot = fake.slots.get("app")?.[0]!
+    const panelSlot = fake.slots.get("session.panel")?.[0]!
+    const sidebarSlot = fake.slots.get("sidebar.content")?.[0]!
+
+    const host = await testRender(
+      () => [
+        appSlot({}) as never,
+        (() => {
+          const panel = fake.panelInput()
+          return (panel ? panelSlot(panel) : null) as never
+        }) as never,
+      ],
+      { width: 100, height: 24 },
+    )
+    const sidebar = await testRender(() => sidebarSlot({ sessionID: "ses_empty" }) as never, {
+      width: 34,
+      height: 12,
+    })
+
+    // Initially hidden when session has 0 artifacts
+    await sidebar.renderOnce()
+    expect(sidebar.captureCharFrame().trim()).toBe("")
+
+    // /artifact -> [a] -> q leaves sidebar in All scope with Session / All switcher
+    await fake.getCommands().find((c) => c.id === "artifacts.open")!.run("")
+    await host.waitForFrame((f) => f.includes("No artifacts in this session."))
+    await fake.triggerKey("a")
+    await host.waitForFrame((f) => f.includes("Project spec body"))
+    await fake.triggerKey("q")
+    await host.waitFor(() => fake.panelInput() === undefined)
+
+    await sidebar.waitForFrame((f) => f.includes("Project Spec"))
+    const sidebarHeader = sidebar.captureCharFrame().split("\n")[0]!
+    expect(sidebarHeader).toContain("▼ Artifacts (1)")
+    expect(sidebarHeader).toContain("Session / All")
+
+    // Clicking Session in sidebar switches back to Current Session and auto-hides
+    const sessionX = sidebarHeader.indexOf("Session") + 1
+    await sidebar.mockMouse.click(sessionX, 0)
+    await sidebar.waitForFrame((f) => f.trim() === "")
+
+    await sidebar.dispose()
+    await host.dispose()
     await cleanup?.()
   })
 })

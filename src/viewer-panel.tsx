@@ -16,7 +16,7 @@ import type { ArtifactStore } from "./store.ts"
 import { panelThemeColors } from "./theme.ts"
 import { providerLabel } from "./tree.ts"
 import { flattenTreeRows, TreeView, type TreeCursor, type TreeRow } from "./tree-view.tsx"
-import type { ArtifactInfo, ArtifactsPluginOptions, PanelInput, PluginContext } from "./types.ts"
+import type { ArtifactInfo, ArtifactsPluginOptions, PanelInput, PluginContext, SessionScope } from "./types.ts"
 
 const FOOTER_PADDING_X = 2
 const FOOTER_GAP = 2
@@ -82,8 +82,7 @@ export function ViewerPanel(props: {
   })
 
   const colors = () => panelThemeColors(props.context)
-  const scopeLabel = () => (props.store.scope() === "current" ? "Current Session" : "All Project Artifacts")
-  const treeWidth = () => Math.min(36, Math.max(28, Math.floor(props.panel.width * 0.28)))
+  const treeWidth = () => Math.min(36, Math.max(31, Math.floor(props.panel.width * 0.28)))
 
   const treeRows = createMemo(() => flattenTreeRows(props.store.tree(), collapsedArtifacts()))
 
@@ -160,6 +159,11 @@ export function ViewerPanel(props: {
       await props.selection.selectArtifact(list[0]!)
       contentScroll?.scrollTo(0)
     }
+  }
+
+  const setScope = async (next: SessionScope) => {
+    await props.store.setScope(next)
+    await syncSelectionAfterListChange()
   }
 
   const toggleScope = async () => {
@@ -421,7 +425,7 @@ export function ViewerPanel(props: {
             </text>
           </Show>
         </box>
-        <box flexDirection="row" flexShrink={0} gap={1}>
+        <box flexDirection="row" flexShrink={0}>
           <Show when={activeArtifact()}>
             {(art) => (
               <text fg={colors().accent} wrapMode="none">
@@ -429,9 +433,6 @@ export function ViewerPanel(props: {
               </text>
             )}
           </Show>
-          <text fg={colors().textMuted} wrapMode="none">
-            {`[${scopeLabel()}]`}
-          </text>
         </box>
       </box>
       <box flexDirection="row" flexGrow={1} minHeight={0}>
@@ -452,12 +453,14 @@ export function ViewerPanel(props: {
           <TreeView
             context={props.context}
             tree={props.store.tree()}
+            scope={props.store.scope()}
             width={treeWidth()}
             focused={isTreeFocused()}
             selectedArtifactId={activeArtifact()?.id}
             selectedEntryPath={activeEntryPath()}
             cursor={treeCursor() ?? (activeArtifact() ? { artifactId: activeArtifact()!.id } : undefined)}
             collapsedArtifacts={collapsedArtifacts()}
+            onSetScope={(next) => void setScope(next)}
             onSelectArtifact={(art: ArtifactInfo, entryPath?: string) => {
               setTreeCursor(entryPath ? { artifactId: art.id, entryPath } : { artifactId: art.id })
               contentScroll?.scrollTo(0)
