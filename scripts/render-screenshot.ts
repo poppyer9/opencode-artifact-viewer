@@ -186,8 +186,13 @@ function frameToHtml(frame: CapturedFrame, title: string): string {
   }
   .row {
     white-space: pre;
-    height: 18px;
-    line-height: 18px;
+    height: 16px;
+    line-height: 16px;
+  }
+  .row > span {
+    display: inline-block;
+    height: 100%;
+    vertical-align: top;
   }
 </style>
 </head>

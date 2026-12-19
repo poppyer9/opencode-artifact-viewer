@@ -24,20 +24,9 @@ OpenCode v2 **TUI plugin** for browsing, reading, and reviewing session delivera
 
 ## Installation
 
-Add `opencode-artifacts` to your OpenCode v2 `cli.json` (or `opencode.json`) `plugins` list:
-
-```jsonc
-// ~/.config/opencode/cli.json
-{
-  "plugins": [
-    "opencode-artifacts"
-  ]
-}
-```
-
 ### Local Checkout
 
-Clone, install dependencies, build `dist/tui.js`, and point `plugins` at the local directory:
+Clone, install dependencies, build `dist/tui.js`, and point `plugins` at the local directory in your OpenCode v2 `cli.json` (or `opencode.json`):
 
 ```bash
 git clone https://github.com/poppyer9/opencode-artifacts.git
@@ -57,6 +46,20 @@ bun run build
 
 Restart OpenCode after building or changing options.
 
+### npm (Coming Soon)
+
+> [!NOTE]
+> `opencode-artifacts` is not published to npm yet. Once published, you will be able to install it directly by package name:
+>
+> ```jsonc
+> // ~/.config/opencode/cli.json
+> {
+>   "plugins": [
+>     "opencode-artifacts"
+>   ]
+> }
+> ```
+
 ## Configuration
 
 Configure options directly on the plugin entry in `cli.json` (OpenCode v2 tuple syntax or plugin options object):
@@ -75,7 +78,7 @@ Example:
 {
   "plugins": [
     [
-      "opencode-artifacts",
+      "/path/to/opencode-artifacts",
       {
         "sidebar": true,
         "feedbackMode": "prompt",
