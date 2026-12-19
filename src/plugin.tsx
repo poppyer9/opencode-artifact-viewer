@@ -1,11 +1,13 @@
 /** @jsxImportSource @opentui/solid */
+import { Show } from "solid-js"
 import { ArtifactCommands } from "./commands.ts"
 import { parseOptions } from "./options.ts"
 import { PLUGIN_ID } from "./server.ts"
 import { ArtifactSidebar } from "./sidebar.tsx"
-import { createArtifactSelection } from "./state.ts"
+import { ARTIFACTS_PANEL_NAME, createArtifactSelection } from "./state.ts"
 import { createArtifactStore } from "./store.ts"
-import type { PluginContext } from "./types.ts"
+import type { PanelInput, PluginContext } from "./types.ts"
+import { ViewerPanel } from "./viewer-panel.tsx"
 
 export { PLUGIN_ID }
 
@@ -34,6 +36,17 @@ export const setup = (context: PluginContext) => {
       }),
     )
   }
+
+  cleanups.push(
+    context.ui.slot({
+      append: "session.panel",
+      render: (panel: PanelInput) => (
+        <Show when={panel.name === ARTIFACTS_PANEL_NAME}>
+          <ViewerPanel context={context} store={store} selection={selection} panel={panel} />
+        </Show>
+      ),
+    }),
+  )
 
   cleanups.push(
     context.ui.slot({

@@ -311,7 +311,12 @@ export function createFakeContext(init: FakeContextOptions = {}): FakeContextHan
       const cmds = getCommands()
       for (let i = cmds.length - 1; i >= 0; i--) {
         const cmd = cmds[i]!
-        if (typeof cmd.bind === "string" && cmd.bind.toLowerCase() === normalized) {
+        if (
+          typeof cmd.bind === "string" &&
+          cmd.bind
+            .split(",")
+            .some((binding) => binding.trim().toLowerCase() === normalized)
+        ) {
           await cmd.run()
           return
         }
@@ -321,11 +326,19 @@ export function createFakeContext(init: FakeContextOptions = {}): FakeContextHan
       const cur = panelState()
       if (!cur) return undefined
       return {
-        name: cur.name,
-        sessionID: cur.sessionID,
+        get name() {
+          return panelState()?.name ?? cur.name
+        },
+        get sessionID() {
+          return panelState()?.sessionID ?? cur.sessionID
+        },
         width: 120,
-        presentation: cur.presentation,
-        focused: panelFocused(),
+        get presentation() {
+          return panelState()?.presentation ?? cur.presentation
+        },
+        get focused() {
+          return panelFocused()
+        },
         focus() {
           setPanelFocused(true)
         },
