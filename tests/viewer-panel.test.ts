@@ -614,4 +614,73 @@ describe("Viewer Panel (session.panel)", () => {
     expect(exactFit.footerLine).toContain("o plannotator")
     expect(exactFit.footerLine).toContain("Esc/q close")
   })
+
+  test("opens empty Viewer Panel on /artifact when session has 0 artifacts and lets user press a for All Project Artifacts", async () => {
+    const projectArt = artifact({
+      id: "art_proj",
+      sessionID: "ses_other",
+      title: "Project Spec",
+      entry: "spec.md",
+      time: { created: 10, updated: 500 },
+    })
+    const fake = createFakeContext({
+      sessionID: "ses_empty",
+      artifacts: [projectArt],
+      contents: {
+        art_proj: { info: projectArt, files: { "spec.md": "Project spec body" } },
+      },
+    })
+    const cleanup = await plugin.setup(fake.context)
+    const view = await mountViewerHost(fake)
+
+    await fake.getCommands().find((c) => c.id === "artifacts.open")!.run("")
+    const emptyFrame = await waitForRendered(
+      view,
+      (f) => f.includes("No artifacts in this session.") && f.includes("Press a to show All Project Artifacts"),
+    )
+    expect(emptyFrame).toContain("Current Session")
+    expect(emptyFrame).toContain("Artifacts (0)")
+    expect(emptyFrame).toContain("e editor")
+    expect(emptyFrame).toContain("a scope")
+    expect(fake.toasts).toEqual([])
+
+    // Press a -> switches to All Project Artifacts and renders project artifact
+    await fake.triggerKey("a")
+    const projectFrame = await waitForRendered(
+      view,
+      (f) => f.includes("All Project Artifacts") && f.includes("Project spec body"),
+    )
+    expect(projectFrame).toContain("Artifacts (1)")
+    expect(projectFrame).toContain("Project Spec")
+
+    // Press a again -> returns to Current Session empty state cleanly
+    await fake.triggerKey("a")
+    const backEmptyFrame = await waitForRendered(
+      view,
+      (f) => f.includes("Current Session") && f.includes("No artifacts in this session."),
+    )
+    expect(backEmptyFrame).toContain("Artifacts (0)")
+    expect(backEmptyFrame).not.toContain("Project spec body")
+
+    await view.dispose()
+    await cleanup?.()
+
+    // When project itself has 0 artifacts, toggling a shows empty project message
+    const fakeAllEmpty = createFakeContext({ sessionID: "ses_empty", artifacts: [] })
+    const cleanupEmpty = await plugin.setup(fakeAllEmpty.context)
+    const emptyView = await mountViewerHost(fakeAllEmpty)
+
+    await fakeAllEmpty.getCommands().find((c) => c.id === "artifacts.open")!.run("")
+    await waitForRendered(emptyView, (f) => f.includes("No artifacts in this session."))
+
+    await fakeAllEmpty.triggerKey("a")
+    const allEmptyFrame = await waitForRendered(
+      emptyView,
+      (f) => f.includes("All Project Artifacts") && f.includes("No artifacts in this project."),
+    )
+    expect(allEmptyFrame).toContain("Press a to return to Current Session")
+
+    await emptyView.dispose()
+    await cleanupEmpty?.()
+  })
 })

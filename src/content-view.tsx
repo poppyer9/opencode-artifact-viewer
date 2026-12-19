@@ -5,7 +5,7 @@ import { useRenderer } from "@opentui/solid"
 import { createMemo, Match, onCleanup, Show, Switch } from "solid-js"
 import { createPluginSyntaxStyle, panelThemeColors } from "./theme.ts"
 import { providerLabel } from "./tree.ts"
-import type { ArtifactContent, ArtifactInfo, PluginContext } from "./types.ts"
+import type { ArtifactContent, ArtifactInfo, PluginContext, SessionScope } from "./types.ts"
 
 const MARKDOWN_EXTENSIONS = new Set([".md", ".mdx", ".markdown"])
 const HTML_EXTENSIONS = new Set([".html", ".htm"])
@@ -213,6 +213,7 @@ export function ContentView(props: {
   readonly artifact: ArtifactInfo | undefined
   readonly entryPath: string | undefined
   readonly content: ArtifactContent | undefined
+  readonly scope: SessionScope
   readonly loading: boolean
   readonly error?: string
   readonly rawMarkdown: boolean
@@ -244,7 +245,27 @@ export function ContentView(props: {
         <box flexDirection="column" paddingLeft={2} paddingRight={2} paddingTop={1} paddingBottom={1}>
           <Show
             when={props.artifact}
-            fallback={<text fg={colors().textMuted}>No artifact selected.</text>}
+            fallback={
+              <Show
+                when={!props.error && !props.loading}
+                fallback={
+                  <text fg={props.error ? colors().warning : colors().textMuted}>
+                    {props.error ? `Error: ${props.error}` : "Loading artifacts…"}
+                  </text>
+                }
+              >
+                <box flexDirection="column" gap={1}>
+                  <text fg={colors().textMuted}>
+                    {props.scope === "all" ? "No artifacts in this project." : "No artifacts in this session."}
+                  </text>
+                  <text fg={colors().textFaint}>
+                    {props.scope === "all"
+                      ? "Press a to return to Current Session"
+                      : "Press a to show All Project Artifacts"}
+                  </text>
+                </box>
+              </Show>
+            }
           >
             <Show
               when={classified()}

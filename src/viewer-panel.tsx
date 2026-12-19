@@ -148,8 +148,14 @@ export function ViewerPanel(props: {
 
   const syncSelectionAfterListChange = async () => {
     const list = props.store.artifacts()
+    if (list.length === 0) {
+      setTreeCursor(undefined)
+      props.selection.clearSelection()
+      contentScroll?.scrollTo(0)
+      return
+    }
     const currentId = props.selection.selectedArtifactId()
-    if (list.length > 0 && (!currentId || !list.some((artifact) => artifact.id === currentId))) {
+    if (!currentId || !list.some((artifact) => artifact.id === currentId)) {
       setTreeCursor({ artifactId: list[0]!.id })
       await props.selection.selectArtifact(list[0]!)
       contentScroll?.scrollTo(0)
@@ -434,6 +440,7 @@ export function ViewerPanel(props: {
           artifact={activeArtifact()}
           entryPath={activeEntryPath()}
           content={activeContent()}
+          scope={props.store.scope()}
           loading={props.store.loading()}
           error={props.store.error()}
           rawMarkdown={rawMarkdown()}

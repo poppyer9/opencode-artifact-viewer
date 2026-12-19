@@ -41,10 +41,16 @@ export function ArtifactCommands(props: {
 
           const list = props.store.artifacts()
           if (list.length === 0) {
-            props.context.ui.toast.show({
-              message: "No artifacts in this session",
-              variant: "info",
-            })
+            props.selection.clearSelection()
+            if (query) {
+              const emptyReason =
+                props.store.scope() === "all" ? "no project artifacts" : "no artifacts in this session"
+              props.context.ui.toast.show({
+                message: `No artifact matching "${query}" — ${emptyReason}`,
+                variant: "info",
+              })
+            }
+            props.selection.openPanel()
             return
           }
 

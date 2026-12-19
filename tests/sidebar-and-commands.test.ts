@@ -97,7 +97,7 @@ describe("/artifact slash command & palette", () => {
     await cleanup?.()
   })
 
-  test("shows informational toast when current session has 0 artifacts", async () => {
+  test("opens fullscreen Viewer Panel with no toast when session has 0 artifacts, and toasts on unmatched <query>", async () => {
     const fake = createFakeContext({
       sessionID: "ses_empty",
       artifacts: [artifact({ id: "art_other", sessionID: "ses_other" })],
@@ -107,12 +107,25 @@ describe("/artifact slash command & palette", () => {
     const cmd = fake.getCommands()[0]!
 
     await cmd.run("")
-    expect(fake.panelInput()).toBeUndefined()
-    expect(fake.toasts).toEqual([{ message: "No artifacts in this session", variant: "info" }])
+    expect(fake.panelInput()?.name).toBe("artifacts")
+    expect(fake.panelInput()?.presentation).toBe("fullscreen")
+    expect(fake.panelInput()?.sessionID).toBe("ses_empty")
+    expect(fake.toasts).toEqual([])
 
-    await cmd.run("anything")
+    // Second empty invoke while open still toggles closed
+    await cmd.run("")
     expect(fake.panelInput()).toBeUndefined()
-    expect(fake.toasts).toHaveLength(2)
+
+    // Non-empty query on empty session opens fullscreen Viewer Panel and shows info toast
+    await cmd.run("anything")
+    expect(fake.panelInput()?.name).toBe("artifacts")
+    expect(fake.panelInput()?.presentation).toBe("fullscreen")
+    expect(fake.toasts).toEqual([
+      {
+        message: 'No artifact matching "anything" — no artifacts in this session',
+        variant: "info",
+      },
+    ])
 
     await app.dispose()
     await cleanup?.()
