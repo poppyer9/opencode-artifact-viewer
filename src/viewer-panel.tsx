@@ -35,7 +35,16 @@ export function ViewerPanel(props: {
   const activeArtifact = createMemo(() => {
     const list = props.store.artifacts()
     const id = props.selection.selectedArtifactId()
-    return list.find((item) => item.id === id) ?? list[0]
+    return list.find((artifact) => artifact.id === id) ?? list[0]
+  })
+
+  createEffect(() => {
+    const art = activeArtifact()
+    if (!art) return
+    props.store.setTrackedArtifactID(art.id)
+    if (!props.store.getContent(art.id)) {
+      void props.store.loadContent(art.id)
+    }
   })
 
   const activeContent = createMemo(() => {
@@ -122,7 +131,7 @@ export function ViewerPanel(props: {
   const syncSelectionAfterListChange = async () => {
     const list = props.store.artifacts()
     const currentId = props.selection.selectedArtifactId()
-    if (list.length > 0 && (!currentId || !list.some((item) => item.id === currentId))) {
+    if (list.length > 0 && (!currentId || !list.some((artifact) => artifact.id === currentId))) {
       setTreeCursor({ artifactId: list[0]!.id })
       await props.selection.selectArtifact(list[0]!)
       contentScroll?.scrollTo(0)
@@ -213,12 +222,7 @@ export function ViewerPanel(props: {
         run: () => refreshActive(),
       },
       {
-        bind: "escape",
-        title: "Close artifact viewer",
-        run: () => props.panel.close(),
-      },
-      {
-        bind: "q",
+        bind: "escape,q",
         title: "Close artifact viewer",
         run: () => props.panel.close(),
       },
@@ -290,10 +294,10 @@ export function ViewerPanel(props: {
             selectedEntryPath={activeEntryPath()}
             cursor={treeCursor() ?? (activeArtifact() ? { artifactId: activeArtifact()!.id } : undefined)}
             collapsedArtifacts={collapsedArtifacts()}
-            onSelectArtifact={(art: ArtifactInfo, entry?: string, cursor?: TreeCursor) => {
-              if (cursor) setTreeCursor(cursor)
+            onSelectArtifact={(art: ArtifactInfo, entryPath?: string) => {
+              setTreeCursor(entryPath ? { artifactId: art.id, entryPath } : { artifactId: art.id })
               contentScroll?.scrollTo(0)
-              void props.selection.selectArtifact(art, entry)
+              void props.selection.selectArtifact(art, entryPath)
             }}
             onToggleArtifact={(id) =>
               setCollapsedArtifacts((prev) => ({ ...prev, [id]: !prev[id] }))

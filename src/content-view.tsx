@@ -87,11 +87,49 @@ const CODE_EXTENSIONS: Record<string, string> = {
   ".zsh": "bash",
 }
 
+const MIME_TYPES: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+  ".bmp": "image/bmp",
+  ".avif": "image/avif",
+  ".pdf": "application/pdf",
+  ".zip": "application/zip",
+  ".tar": "application/x-tar",
+  ".gz": "application/gzip",
+  ".tgz": "application/gzip",
+  ".wasm": "application/wasm",
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".mov": "video/quicktime",
+  ".ttf": "font/ttf",
+  ".otf": "font/otf",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+}
+
 export type ClassifiedContent =
   | { readonly kind: "markdown"; readonly filetype: "markdown"; readonly text: string }
   | { readonly kind: "html"; readonly filetype: "html"; readonly text: string }
   | { readonly kind: "code"; readonly filetype: string; readonly text: string }
-  | { readonly kind: "binary"; readonly filetype: "none"; readonly omittedBytes?: number }
+  | {
+      readonly kind: "binary"
+      readonly filetype: "none"
+      readonly mimeType: string
+      readonly sizeBytes?: number
+    }
+
+/** Infer a MIME type for binary Artifact Entries from extension. */
+export function inferMimeType(entryPath: string): string {
+  const ext = path.posix.extname(entryPath).toLowerCase()
+  return MIME_TYPES[ext] ?? "application/octet-stream"
+}
 
 /** Infer OpenTUI tree-sitter filetype from an Artifact Entry path. */
 export function inferFiletype(entryPath: string): string {
@@ -108,23 +146,25 @@ export function classifyContent(entryPath: string, content: ArtifactContent): Cl
   const omittedBytes = content.omitted?.[entryPath]
   const hasFile = Object.hasOwn(content.files, entryPath)
   const raw = content.files[entryPath]
+  const sizeBytes = omittedBytes ?? (raw !== undefined ? Buffer.byteLength(raw, "utf8") : undefined)
+  const mimeType = inferMimeType(entryPath)
 
   if (BINARY_EXTENSIONS.has(ext)) {
-    return { kind: "binary", filetype: "none", omittedBytes }
+    return { kind: "binary", filetype: "none", mimeType, sizeBytes }
   }
   if (omittedBytes !== undefined && !hasFile) {
-    return { kind: "binary", filetype: "none", omittedBytes }
+    return { kind: "binary", filetype: "none", mimeType, sizeBytes }
   }
   if (raw !== undefined && (raw.includes("\u0000") || raw.includes("\uFFFD"))) {
-    return { kind: "binary", filetype: "none", omittedBytes }
+    return { kind: "binary", filetype: "none", mimeType, sizeBytes }
   }
   if (!hasFile) {
-    return { kind: "binary", filetype: "none", omittedBytes }
+    return { kind: "binary", filetype: "none", mimeType, sizeBytes }
   }
 
   const text = raw ?? ""
   if (!text && !MARKDOWN_EXTENSIONS.has(ext) && !HTML_EXTENSIONS.has(ext) && !Object.hasOwn(CODE_EXTENSIONS, ext)) {
-    return { kind: "binary", filetype: "none", omittedBytes }
+    return { kind: "binary", filetype: "none", mimeType, sizeBytes }
   }
   if (MARKDOWN_EXTENSIONS.has(ext)) {
     return { kind: "markdown", filetype: "markdown", text }
@@ -143,6 +183,28 @@ export function isMarkdownEntry(entryPath: string | undefined): boolean {
 function formatUpdatedTime(timestamp: number): string {
   if (!Number.isFinite(timestamp) || timestamp <= 0) return "Unknown"
   return new Date(timestamp).toISOString().replace("T", " ").replace(/\.\d{3}Z$/, " UTC")
+}
+
+function GutteredCode(props: {
+  readonly filetype: string
+  readonly text: string
+  readonly syntaxStyle: ReturnType<typeof createPluginSyntaxStyle>
+  readonly fg: string
+  readonly gutterFg: string
+}) {
+  return (
+    <line_number fg={props.gutterFg} minWidth={3} paddingRight={1}>
+      <code
+        width="100%"
+        conceal={false}
+        wrapMode="char"
+        fg={props.fg}
+        filetype={props.filetype}
+        syntaxStyle={props.syntaxStyle}
+        content={props.text}
+      />
+    </line_number>
+  )
 }
 
 /** Content pane inside the fullscreen Viewer Panel. */
@@ -192,12 +254,12 @@ export function ContentView(props: {
                 </text>
               }
             >
-              {(item) => (
+              {(classifiedContent) => (
                 <Switch>
                   <Match
                     when={
-                      item().kind === "binary"
-                        ? (item() as Extract<ClassifiedContent, { kind: "binary" }>)
+                      classifiedContent().kind === "binary"
+                        ? (classifiedContent() as Extract<ClassifiedContent, { kind: "binary" }>)
                         : undefined
                     }
                   >
@@ -220,10 +282,11 @@ export function ContentView(props: {
                             {entry}
                           </text>
                           <box flexDirection="column">
+                            <text fg={colors().textMuted}>{`MIME:     ${info().mimeType}`}</text>
                             <text fg={colors().textMuted}>{`Provider: ${providerLabel(art.provider)} (${art.provider})`}</text>
                             <text fg={colors().textMuted}>{`Updated:  ${formatUpdatedTime(art.time.updated)}`}</text>
-                            <Show when={info().omittedBytes !== undefined}>
-                              <text fg={colors().textMuted}>{`Size:     ${info().omittedBytes} bytes`}</text>
+                            <Show when={info().sizeBytes !== undefined}>
+                              <text fg={colors().textMuted}>{`Size:     ${info().sizeBytes} bytes`}</text>
                             </Show>
                             <text fg={colors().textMuted}>{`URL:      ${art.url}`}</text>
                           </box>
@@ -234,7 +297,7 @@ export function ContentView(props: {
                       )
                     }}
                   </Match>
-                  <Match when={item().kind === "html"}>
+                  <Match when={classifiedContent().kind === "html"}>
                     <box flexDirection="column" gap={1}>
                       <box
                         border={["top", "right", "bottom", "left"]}
@@ -247,42 +310,34 @@ export function ContentView(props: {
                           HTML artifact — press b to open in browser
                         </text>
                       </box>
-                      <line_number fg={colors().textFaint} minWidth={3} paddingRight={1}>
-                        <code
-                          width="100%"
-                          conceal={false}
-                          wrapMode="char"
-                          fg={colors().textBase}
-                          filetype="html"
-                          syntaxStyle={syntax()}
-                          content={(item() as Extract<ClassifiedContent, { kind: "html" }>).text}
-                        />
-                      </line_number>
+                      <GutteredCode
+                        filetype="html"
+                        text={(classifiedContent() as Extract<ClassifiedContent, { kind: "html" }>).text}
+                        syntaxStyle={syntax()}
+                        fg={colors().textBase}
+                        gutterFg={colors().textFaint}
+                      />
                     </box>
                   </Match>
-                  <Match when={item().kind === "markdown" && !props.rawMarkdown}>
+                  <Match when={classifiedContent().kind === "markdown" && !props.rawMarkdown}>
                     <markdown
                       width="100%"
                       conceal={true}
                       syntaxStyle={syntax()}
-                      content={(item() as Extract<ClassifiedContent, { kind: "markdown" }>).text}
+                      content={(classifiedContent() as Extract<ClassifiedContent, { kind: "markdown" }>).text}
                       fg={colors().textBase}
                       bg={colors().bgBase}
                       tableOptions={{ style: "grid", cellPaddingX: 1, borderColor: colors().border }}
                     />
                   </Match>
-                  <Match when={item().kind === "markdown" || item().kind === "code"}>
-                    <line_number fg={colors().textFaint} minWidth={3} paddingRight={1}>
-                      <code
-                        width="100%"
-                        conceal={false}
-                        wrapMode="char"
-                        fg={colors().textBase}
-                        filetype={item().filetype}
-                        syntaxStyle={syntax()}
-                        content={(item() as Extract<ClassifiedContent, { kind: "markdown" | "code" }>).text}
-                      />
-                    </line_number>
+                  <Match when={classifiedContent().kind === "markdown" || classifiedContent().kind === "code"}>
+                    <GutteredCode
+                      filetype={classifiedContent().filetype}
+                      text={(classifiedContent() as Extract<ClassifiedContent, { kind: "markdown" | "code" }>).text}
+                      syntaxStyle={syntax()}
+                      fg={colors().textBase}
+                      gutterFg={colors().textFaint}
+                    />
                   </Match>
                 </Switch>
               )}

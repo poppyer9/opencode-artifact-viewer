@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js"
+import { createSignal, getOwner, onCleanup } from "solid-js"
 import type {
   ArtifactContent,
   ArtifactInfo,
@@ -200,6 +200,12 @@ export function createFakeContext(init: FakeContextOptions = {}): FakeContextHan
     keymap: {
       layer(factory) {
         layers.push(factory)
+        if (getOwner()) {
+          onCleanup(() => {
+            const idx = layers.indexOf(factory)
+            if (idx >= 0) layers.splice(idx, 1)
+          })
+        }
       },
       commands() {
         return getCommands()

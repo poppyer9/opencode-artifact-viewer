@@ -1,7 +1,7 @@
 /** @jsxImportSource @opentui/solid */
-import { MouseButton, TextAttributes } from "@opentui/core"
+import { TextAttributes } from "@opentui/core"
 import { For, Show } from "solid-js"
-import { panelThemeColors } from "./theme.ts"
+import { leftClick, panelThemeColors } from "./theme.ts"
 import type { ArtifactEntryNode, ArtifactNode, ArtifactTree } from "./tree.ts"
 import type { ArtifactInfo, PluginContext } from "./types.ts"
 
@@ -52,14 +52,6 @@ export function flattenTreeRows(
   return rows
 }
 
-function leftClick(handler: () => void) {
-  return (event: { button: number; stopPropagation?: () => void }) => {
-    if (event.button !== MouseButton.LEFT) return
-    event.stopPropagation?.()
-    handler()
-  }
-}
-
 /** Right-hand collapsible Artifact tree inside the fullscreen Viewer Panel. */
 export function TreeView(props: {
   readonly context: PluginContext
@@ -70,7 +62,7 @@ export function TreeView(props: {
   readonly selectedEntryPath: string | undefined
   readonly cursor: TreeCursor | undefined
   readonly collapsedArtifacts: Readonly<Record<string, boolean>>
-  readonly onSelectArtifact: (artifact: ArtifactInfo, entryPath?: string, cursor?: TreeCursor) => void
+  readonly onSelectArtifact: (artifact: ArtifactInfo, entryPath?: string) => void
   readonly onToggleArtifact: (artifactId: string) => void
 }) {
   const colors = () => panelThemeColors(props.context)
@@ -120,9 +112,7 @@ export function TreeView(props: {
                         flexDirection="row"
                         backgroundColor={artCursor() ? colors().bgSelection : undefined}
                         onMouseUp={leftClick(() => {
-                          props.onSelectArtifact(node.artifact, node.artifact.entry, {
-                            artifactId: node.artifact.id,
-                          })
+                          props.onSelectArtifact(node.artifact)
                           if (node.isMultiFile) {
                             props.onToggleArtifact(node.artifact.id)
                           }
@@ -149,10 +139,7 @@ export function TreeView(props: {
                                 paddingLeft={2}
                                 backgroundColor={entryCur() ? colors().bgSelection : undefined}
                                 onMouseUp={leftClick(() =>
-                                  props.onSelectArtifact(node.artifact, entry.path, {
-                                    artifactId: node.artifact.id,
-                                    entryPath: entry.path,
-                                  }),
+                                  props.onSelectArtifact(node.artifact, entry.path),
                                 )}
                               >
                                 <text

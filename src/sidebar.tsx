@@ -1,27 +1,11 @@
 /** @jsxImportSource @opentui/solid */
-import { MouseButton, TextAttributes } from "@opentui/core"
+import { TextAttributes } from "@opentui/core"
 import { createEffect, createSignal, For, Show } from "solid-js"
 import type { ArtifactSelection } from "./state.ts"
 import type { ArtifactStore } from "./store.ts"
+import { leftClick, panelThemeColors } from "./theme.ts"
 import type { ArtifactNode } from "./tree.ts"
 import type { PluginContext } from "./types.ts"
-
-function themeColors(context: PluginContext) {
-  const t = context.theme.text
-  return {
-    base: (t?.base as string) ?? "#e6edf3",
-    muted: (t?.muted as string) ?? "#8b949e",
-    accent: (t?.action?.primary?.base as string) ?? "#58a6ff",
-  }
-}
-
-function leftClick(handler: () => void) {
-  return (event: { button: number; stopPropagation?: () => void }) => {
-    if (event.button !== MouseButton.LEFT) return
-    event.stopPropagation?.()
-    handler()
-  }
-}
 
 function ArtifactTitleRow(props: {
   readonly label: string
@@ -61,7 +45,10 @@ export function ArtifactSidebar(props: {
     }
   })
 
-  const colors = () => themeColors(props.context)
+  const colors = () => {
+    const c = panelThemeColors(props.context)
+    return { base: c.textBase, muted: c.textMuted, accent: c.accent }
+  }
   const tree = () => props.store.tree()
 
   const isGroupOpen = (provider: string) => !collapsedGroups()[provider]

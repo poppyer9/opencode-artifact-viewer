@@ -155,8 +155,10 @@ export function createArtifactStore(context: PluginContext): ArtifactStore {
 
   const unsubscribe = context.data.on("artifact.updated", () => {
     cacheGeneration++
-    setContents(new Map())
     inFlightContent.clear()
+    const prev = contents()
+    const kept = trackedArtifactID ? prev.get(trackedArtifactID) : undefined
+    setContents(kept ? new Map([[trackedArtifactID!, kept]]) : new Map())
     void refresh({ reloadArtifactID: trackedArtifactID })
   })
 

@@ -89,6 +89,7 @@ describe("Viewer Panel (session.panel)", () => {
     const view = await mountViewerHost(fake)
 
     const openCmd = fake.getCommands().find((c) => c.id === "artifacts.open")!
+    const baseLayers = fake.layers.length
     await openCmd.run("")
     await view.renderOnce()
 
@@ -100,19 +101,23 @@ describe("Viewer Panel (session.panel)", () => {
     expect(frame).toContain("Artifacts")
     expect(frame).toContain("Scratch")
     expect(frame).toContain("Ship vertical slices.")
+    expect(fake.layers.length).toBe(baseLayers + 1)
 
-    // Esc closes panel
+    // Esc closes panel and disposes panel keymap layer
     await fake.triggerKey("escape")
     await view.renderOnce()
     await view.waitFor(() => fake.panelInput() === undefined)
+    expect(fake.layers.length).toBe(baseLayers)
 
-    // Re-open and close with q
+    // Re-open and close with q (no duplicate layer accumulation)
     await openCmd.run("")
     await view.renderOnce()
     await view.waitForFrame((f) => f.includes("Architecture Plan"))
+    expect(fake.layers.length).toBe(baseLayers + 1)
     await fake.triggerKey("q")
     await view.renderOnce()
     await view.waitFor(() => fake.panelInput() === undefined)
+    expect(fake.layers.length).toBe(baseLayers)
 
     await view.dispose()
     await cleanup?.()
@@ -394,9 +399,10 @@ describe("Viewer Panel (session.panel)", () => {
     // 3. Binary image metadata card (no garbled bytes)
     await fake.triggerKey("down") // Diagram Image
     const pngFrame = await waitForRendered(view, (f) => f.includes("Press b to open in browser") && f.includes("diagram.png"))
+    expect(pngFrame).toContain("image/png")
     expect(pngFrame).toContain("Artifacts")
     expect(pngFrame).toContain("/api/experimental/artifacts/art_png/view/diagram.png")
-    expect(pngFrame).toContain("4096")
+    expect(pngFrame).toContain("4096 bytes")
 
     // 4. HTML banner + raw source
     await fake.triggerKey("down") // Report Page
@@ -407,6 +413,8 @@ describe("Viewer Panel (session.panel)", () => {
     // 5. Non-UTF-8 / NUL-byte content renders metadata card, never raw binary bytes
     await fake.triggerKey("down") // Raw Blob
     const binFrame = await waitForRendered(view, (f) => f.includes("blob.dat") && f.includes("Press b to open in browser"))
+    expect(binFrame).toContain("application/octet-stream")
+    expect(binFrame).toContain("16 bytes")
     expect(binFrame).toContain("Scratch")
     expect(binFrame).not.toContain("GARBAGE_BYTES")
 
@@ -414,49 +422,65 @@ describe("Viewer Panel (session.panel)", () => {
     await cleanup?.()
   })
 
-  test("refreshes open Viewer Panel live on artifact.updated SSE while preserving active selection", async () => {
+  test("refreshes open Viewer Panel live on artifact.updated SSE preserving selection, scroll, and fallback load", async () => {
+    const makeLines = (tag: string) =>
+      Array.from({ length: 40 }, (_, i) => `Row ${i + 1}: ${tag}`).join("\n")
     const a1 = artifact({
       id: "art_1",
       title: "First Plan",
-      entry: "first.md",
+      entry: "first.txt",
       time: { created: 10, updated: 100 },
     })
     const a2 = artifact({
       id: "art_2",
       title: "Second Plan",
-      entry: "second.md",
+      entry: "second.txt",
       time: { created: 10, updated: 300 },
     })
     const fake = createFakeContext({
       sessionID: "ses_root",
       artifacts: [a1, a2],
       contents: {
-        art_1: { info: a1, files: { "first.md": "First v1" } },
-        art_2: { info: a2, files: { "second.md": "Second v1" } },
+        art_1: { info: a1, files: { "first.txt": makeLines("v1") } },
+        art_2: { info: a2, files: { "second.txt": "Second fallback body" } },
       },
     })
     const cleanup = await plugin.setup(fake.context)
-    const view = await mountViewerHost(fake)
+    const view = await mountViewerHost(fake, { width: 100, height: 14 })
 
     const openCmd = fake.getCommands().find((c) => c.id === "artifacts.open")!
     await openCmd.run("first")
-    await waitForRendered(view, (f) => f.includes("First v1"))
+    await waitForRendered(view, (f) => f.includes("Row 1: v1"))
+
+    // Scroll down so Row 1 is off-screen and Row 10 is visible
+    for (let i = 0; i < 5; i++) {
+      await fake.triggerKey("down")
+    }
+    const scrolled = await waitForRendered(view, (f) => f.includes("Row 10: v1"))
+    expect(scrolled).not.toContain("Row 1: v1")
 
     // Emit artifact.updated SSE with updated content for art_1 AND a new artifact art_3
     const a3 = artifact({
       id: "art_3",
       title: "Third Plan",
-      entry: "third.md",
+      entry: "third.txt",
       time: { created: 20, updated: 500 },
     })
     fake.setArtifacts([a1, a2, a3])
-    fake.setContent("art_1", { info: a1, files: { "first.md": "First v2 updated" } })
+    fake.setContent("art_1", { info: a1, files: { "first.txt": makeLines("v2-live") } })
     fake.emitEvent("artifact.updated")
 
     await view.waitFor(() => fake.calls.get.filter((id) => id === "art_1").length >= 2)
-    const updated = await waitForRendered(view, (f) => f.includes("First v2 updated"))
+    const updated = await waitForRendered(view, (f) => f.includes("Row 10: v2-live"))
+    expect(updated).not.toContain("Row 1: v2-live")
     expect(updated).toContain("First Plan")
     expect(updated).toContain("Third Plan")
+
+    // Emit artifact.updated SSE removing art_1 -> falls back to newest (art_3) and fetches its content
+    fake.setContent("art_3", { info: a3, files: { "third.txt": "Third fallback loaded" } })
+    fake.setArtifacts([a2, a3])
+    fake.emitEvent("artifact.updated")
+    await waitForRendered(view, (f) => f.includes("Third fallback loaded"))
 
     await view.dispose()
     await cleanup?.()

@@ -1,5 +1,20 @@
-import { SyntaxStyle, type ColorInput, type NativeResourceOwner, type StyleDefinitionInput } from "@opentui/core"
+import {
+  MouseButton,
+  SyntaxStyle,
+  type ColorInput,
+  type NativeResourceOwner,
+  type StyleDefinitionInput,
+} from "@opentui/core"
 import type { PluginContext } from "./types.ts"
+
+/** Run handler on left mouse button release and stop event bubbling. */
+export function leftClick(handler: () => void) {
+  return (event: { button: number; stopPropagation?: () => void }) => {
+    if (event.button !== MouseButton.LEFT) return
+    event.stopPropagation?.()
+    handler()
+  }
+}
 
 export interface PanelThemeColors {
   readonly textBase: string
