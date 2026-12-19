@@ -116,6 +116,7 @@ export function ArtifactSidebar(props: {
   return (
     <Show when={tree().totalCount > 0}>
       <box flexDirection="column" flexShrink={0}>
+        {/* Keep header 1-row fixed height so sibling overflow never collapses Session / All in OpenTUI >=0.9. */}
         <box flexDirection="row" height={1} flexShrink={0} gap={1}>
           <box
             flexGrow={1}

@@ -431,4 +431,55 @@ describe("Artifact Sidebar (sidebar.content)", () => {
     await host.dispose()
     await cleanup?.()
   })
+
+  test("keeps ArtifactSidebar header and Session / All switcher visible when All scope overflows sidebar height", async () => {
+    const projectArtifacts = Array.from({ length: 55 }, (_, i) =>
+      artifact({
+        id: `art_sb_${i}`,
+        sessionID: "ses_other",
+        title: `Project Plan ${i + 1}`,
+        time: { created: 100 + i, updated: 100 + i },
+      }),
+    )
+    const fake = createFakeContext({
+      sessionID: "ses_empty",
+      artifacts: projectArtifacts,
+    })
+    const cleanup = await plugin.setup(fake.context)
+    const appSlot = fake.slots.get("app")?.[0]!
+    const panelSlot = fake.slots.get("session.panel")?.[0]!
+    const sidebarSlot = fake.slots.get("sidebar.content")?.[0]!
+
+    const host = await testRender(
+      () => [
+        appSlot({}) as never,
+        (() => {
+          const panel = fake.panelInput()
+          return (panel ? panelSlot(panel) : null) as never
+        }) as never,
+      ],
+      { width: 100, height: 24 },
+    )
+    const sidebar = await testRender(() => sidebarSlot({ sessionID: "ses_empty" }) as never, {
+      width: 34,
+      height: 12,
+    })
+
+    await fake.getCommands().find((c) => c.id === "artifacts.open")!.run("")
+    await host.waitForFrame((f) => f.includes("No artifacts in this session."))
+    await fake.triggerKey("a")
+    await host.waitForFrame((f) => f.includes("Artifacts (55)"))
+    await fake.triggerKey("q")
+    await host.waitFor(() => fake.panelInput() === undefined)
+
+    await sidebar.waitForFrame((f) => f.includes("▼ Artifacts (55)") && f.includes("Project Plan 55"))
+    const lines = sidebar.captureCharFrame().split("\n")
+    expect(lines[0]).toContain("▼ Artifacts (55)")
+    expect(lines[0]).toContain("Session / All")
+    expect(lines[1]).toContain("Project Plan 55")
+
+    await sidebar.dispose()
+    await host.dispose()
+    await cleanup?.()
+  })
 })
