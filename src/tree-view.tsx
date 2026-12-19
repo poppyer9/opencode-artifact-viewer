@@ -90,7 +90,8 @@ export function TreeView(props: {
       paddingTop={1}
       paddingBottom={1}
     >
-      <box flexDirection="row" gap={1} marginBottom={1}>
+      {/* Pin header height and flexShrink={0} so overflowing scrollbox content never collapses the row in OpenTUI >=0.9. */}
+      <box flexDirection="row" height={1} flexShrink={0} gap={1} marginBottom={1}>
         <text
           fg={props.focused ? colors().accent : colors().textMuted}
           attributes={TextAttributes.BOLD}

@@ -705,4 +705,41 @@ describe("Viewer Panel (session.panel)", () => {
     await emptyView.dispose()
     await cleanupEmpty?.()
   })
+
+  test("keeps TreeView header and Session / All switcher visible when switching from 0 session artifacts to 50+ All artifacts", async () => {
+    const projectArtifacts = Array.from({ length: 55 }, (_, i) =>
+      artifact({
+        id: `art_many_${i}`,
+        sessionID: "ses_other",
+        title: `Project Plan ${i + 1}`,
+        entry: `plan_${i + 1}.md`,
+        time: { created: 100 + i, updated: 100 + i },
+      }),
+    )
+    const fake = createFakeContext({
+      sessionID: "ses_empty",
+      artifacts: projectArtifacts,
+      contents: {
+        art_many_54: { info: projectArtifacts[54]!, files: { "plan_55.md": "# Plan 55\n\nBody 55" } },
+      },
+    })
+    const cleanup = await plugin.setup(fake.context)
+    const view = await mountViewerHost(fake, { width: 100, height: 24 })
+
+    await fake.getCommands().find((c) => c.id === "artifacts.open")!.run("")
+    await waitForRendered(view, (f) => f.includes("Artifacts (0)") && f.includes("No artifacts in this session."))
+
+    await fake.triggerKey("a")
+    const allFrame = await waitForRendered(
+      view,
+      (f) => f.includes("Artifacts (55)") && f.includes("Session / All") && f.includes("Project Plan 55"),
+    )
+    const lines = allFrame.split("\n")
+    const headerIdx = lines.findIndex((line) => line.includes("Artifacts (55)") && line.includes("Session / All"))
+    expect(headerIdx).toBeGreaterThanOrEqual(0)
+    expect(lines[headerIdx + 2]).toContain("Project Plan 55")
+
+    await view.dispose()
+    await cleanup?.()
+  })
 })

@@ -116,7 +116,7 @@ export function ArtifactSidebar(props: {
   return (
     <Show when={tree().totalCount > 0}>
       <box flexDirection="column" flexShrink={0}>
-        <box flexDirection="row" gap={1}>
+        <box flexDirection="row" height={1} flexShrink={0} gap={1}>
           <box
             flexGrow={1}
             minWidth={0}
