@@ -4,6 +4,13 @@
   "description": "OpenCode v2 TUI artifact browsing and review plugin consuming /api/experimental/artifacts.",
   "type": "module",
   "license": "MIT",
+  "author": "poppyer9",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/poppyer9/opencode-artifacts"
+  },
+  "homepage": "https://github.com/poppyer9/opencode-artifacts#readme",
+  "bugs": "https://github.com/poppyer9/opencode-artifacts/issues",
   "keywords": [
     "opencode",
     "opencode-plugin",
@@ -24,6 +31,7 @@
     "dist",
     "docs",
     "GLOSSARY.md",
+    "SPEC.md",
     "scripts"
   ],
   "scripts": {
@@ -31,6 +39,7 @@
     "typecheck": "tsc --noEmit",
     "check": "bun run test && bun run typecheck",
     "build": "bun run scripts/build-tui.ts",
+    "screenshot": "bun --conditions=browser --preload @opentui/solid/preload scripts/render-screenshot.ts",
     "prepack": "bun run build",
     "prepublishOnly": "bun run check",
     "prepare": "bun run build"

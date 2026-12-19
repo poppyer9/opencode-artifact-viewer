@@ -1,12 +1,13 @@
 import { afterAll, describe, expect, test } from "bun:test"
 import fs from "node:fs"
+import os from "node:os"
 import path from "node:path"
 import { testRender } from "@opentui/solid"
 import plugin from "../src/plugin.tsx"
 import type { ArtifactInfo } from "../src/types.ts"
 import { createFakeContext } from "./helpers/fake-context.ts"
 
-const testXdgDataHome = fs.mkdtempSync(path.join(import.meta.dir, ".opentui-xdg-"))
+const testXdgDataHome = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-artifacts-xdg-"))
 if (!process.env.XDG_DATA_HOME) {
   process.env.XDG_DATA_HOME = testXdgDataHome
 }

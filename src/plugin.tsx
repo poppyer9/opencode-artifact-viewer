@@ -3,14 +3,14 @@ import { Show } from "solid-js"
 import { ArtifactCommands } from "./commands.ts"
 import { parseOptions } from "./options.ts"
 import { createPlannotatorDetector, type ReviewerDeps } from "./reviewers.ts"
-import { PLUGIN_ID } from "./server.ts"
+import { PLUGIN_ID, PLUGIN_VERSION } from "./server.ts"
 import { ArtifactSidebar } from "./sidebar.tsx"
 import { ARTIFACTS_PANEL_NAME, createArtifactSelection, createReviewerStatusTracker } from "./state.ts"
 import { createArtifactStore } from "./store.ts"
 import type { PanelInput, PluginContext } from "./types.ts"
 import { ViewerPanel } from "./viewer-panel.tsx"
 
-export { PLUGIN_ID }
+export { PLUGIN_ID, PLUGIN_VERSION }
 
 /** OpenCode v2 TUI plugin entrypoint (`exports["./tui"]`). */
 export const setup = (context: PluginContext, reviewerDeps?: ReviewerDeps) => {
