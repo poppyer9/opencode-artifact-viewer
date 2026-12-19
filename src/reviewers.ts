@@ -65,6 +65,8 @@ interface PlannotatorDecision {
   readonly decision?: "approved" | "annotated" | "dismissed" | string
   readonly approved?: boolean
   readonly feedback?: string
+  readonly nothingToSend?: boolean
+  readonly annotationCount?: number
 }
 
 const defaultWhich = (command: string): string | null => Bun.which(command)
@@ -161,20 +163,104 @@ async function withTempEntryFile<T>(
   }
 }
 
+function splitCommandLine(spec: string): string[] {
+  const args: string[] = []
+  let current = ""
+  let quote: "'" | '"' | undefined
+  let hasToken = false
+
+  for (let i = 0; i < spec.length; i++) {
+    const ch = spec[i]!
+    if (quote) {
+      if (ch === quote) {
+        quote = undefined
+      } else if (ch === "\\" && quote === '"' && (spec[i + 1] === '"' || spec[i + 1] === "\\")) {
+        current += spec[++i]!
+      } else {
+        current += ch
+      }
+      hasToken = true
+      continue
+    }
+
+    if (ch === "'" || ch === '"') {
+      quote = ch
+      hasToken = true
+      continue
+    }
+    if (ch === "\\" && process.platform !== "win32" && i + 1 < spec.length) {
+      current += spec[++i]!
+      hasToken = true
+      continue
+    }
+    if (/\s/.test(ch)) {
+      if (hasToken) {
+        args.push(current)
+        current = ""
+        hasToken = false
+      }
+      continue
+    }
+    current += ch
+    hasToken = true
+  }
+
+  if (hasToken) args.push(current)
+  return args
+}
+
+function formatExitFailure(label: string, result: CommandRunResult): string {
+  const reason = result.stderr.trim() || `exited with code ${result.exitCode}`
+  return `${label} failed: ${reason}`
+}
+
 async function defaultOpenUrl(url: string): Promise<void> {
-  const [command, args]: [string, string[]] =
+  const [command, args, verbatim]: [string, string[], boolean] =
     process.platform === "darwin"
-      ? ["open", [url]]
+      ? ["open", [url], false]
       : process.platform === "win32"
-        ? ["cmd", ["/c", "start", "", url]]
-        : ["xdg-open", [url]]
+        ? ["cmd", ["/c", "start", "", `"${url}"`], true]
+        : ["xdg-open", [url], false]
 
   await new Promise<void>((resolve, reject) => {
-    const child = spawn(command, args, { detached: true, stdio: "ignore" })
-    child.once("error", reject)
+    const child = spawn(command, args, {
+      detached: true,
+      stdio: ["ignore", "ignore", "pipe"],
+      windowsVerbatimArguments: verbatim,
+    })
+    let stderr = ""
+    let settled = false
+    let graceTimer: ReturnType<typeof setTimeout> | undefined
+
+    const finish = (err?: Error) => {
+      if (settled) return
+      settled = true
+      if (graceTimer) clearTimeout(graceTimer)
+      if (err) reject(err)
+      else resolve()
+    }
+
+    child.stderr?.setEncoding("utf8")
+    child.stderr?.on("data", (chunk: string) => {
+      stderr += chunk
+    })
+    child.once("error", (err) => finish(err))
+    child.once("exit", (code, signal) => {
+      if (code === 0) {
+        finish()
+      } else {
+        const reason = stderr.trim() || (signal ? `signal ${signal}` : `exited with code ${code ?? 1}`)
+        finish(new Error(reason))
+      }
+    })
     child.once("spawn", () => {
-      child.unref()
-      resolve()
+      // Wait briefly so immediate launcher errors (e.g. missing browser/DISPLAY) surface as toasts,
+      // while long-lived GUI browser processes detach cleanly without blocking.
+      graceTimer = setTimeout(() => {
+        child.unref()
+        child.stderr?.destroy()
+        finish()
+      }, 1500)
     })
   })
 }
@@ -282,15 +368,15 @@ export async function reviewWithPlannotator(input: PlannotatorReviewInput, deps:
       const parsed = parsePlannotatorStdout(result.stdout)
       if (!parsed) {
         if (result.exitCode !== 0) {
-          const reason = result.stderr.trim() || `exited with code ${result.exitCode}`
-          input.toast.show({ message: `Plannotator failed: ${reason}`, variant: "error" })
+          input.toast.show({ message: formatExitFailure("Plannotator", result), variant: "error" })
         }
         return
       }
 
       if (parsed.decision === "dismissed") return
 
-      const feedback = typeof parsed.feedback === "string" ? parsed.feedback.trim() : ""
+      const rawFeedback = typeof parsed.feedback === "string" ? parsed.feedback.trim() : ""
+      const feedback = parsed.nothingToSend === true ? "" : rawFeedback
       if (feedback) {
         const formatted = formatReviewFeedback(input.artifact.title, input.entryPath, feedback)
         if (input.feedbackMode === "clipboard") {
@@ -344,8 +430,15 @@ export async function openInEditor(input: EditorOpenInput, deps: ReviewerDeps = 
     return
   }
 
-  const parts = editorSpec.split(/\s+/).filter(Boolean)
-  const command = parts[0]!
+  const parts = splitCommandLine(editorSpec)
+  const command = parts[0]
+  if (!command) {
+    input.toast.show({
+      message: "Set $VISUAL or $EDITOR to open an external editor",
+      variant: "warning",
+    })
+    return
+  }
   const baseArgs = parts.slice(1)
   const runCommand = deps.runCommand ?? defaultRunCommand
   const tempRoot = deps.tempRoot ?? os.tmpdir()
@@ -360,8 +453,7 @@ export async function openInEditor(input: EditorOpenInput, deps: ReviewerDeps = 
           stdio: "inherit",
         })
         if (result.exitCode !== 0) {
-          const reason = result.stderr.trim() || `exited with code ${result.exitCode}`
-          input.toast.show({ message: `Editor failed: ${reason}`, variant: "error" })
+          input.toast.show({ message: formatExitFailure("Editor", result), variant: "error" })
         }
       } finally {
         await input.renderer?.resume?.().catch(() => {})

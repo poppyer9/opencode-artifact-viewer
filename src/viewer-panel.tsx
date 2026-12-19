@@ -169,7 +169,7 @@ export function ViewerPanel(props: {
   const localInFlightReviews = new Set<string>()
   const inFlightReviews = () => props.inFlightReviews ?? localInFlightReviews
 
-  const activeTextEntry = () => {
+  const resolveTextEntry = (toolLabel: string) => {
     const art = activeArtifact()
     const entry = activeEntryPath()
     const content = activeContent()
@@ -179,7 +179,14 @@ export function ViewerPanel(props: {
       return undefined
     }
     const classified = classifyContent(entry, content)
-    return { artifact: art, entryPath: entry, classified }
+    if (classified.kind === "binary") {
+      props.context.ui.toast.show({
+        message: `${toolLabel} only supports text and Markdown Artifact Entries (press b for browser)`,
+        variant: "info",
+      })
+      return undefined
+    }
+    return { artifact: art, entryPath: entry, text: classified.text }
   }
 
   const launchPlannotator = () => {
@@ -194,21 +201,14 @@ export function ViewerPanel(props: {
       })
       return
     }
-    const resolved = activeTextEntry()
+    const resolved = resolveTextEntry("Plannotator")
     if (!resolved) return
-    if (resolved.classified.kind === "binary") {
-      props.context.ui.toast.show({
-        message: "Plannotator only supports text and Markdown artifacts (press b for browser)",
-        variant: "info",
-      })
-      return
-    }
     const sessionID = props.panel.sessionID || props.store.activeSessionID()
     void reviewWithPlannotator(
       {
         artifact: resolved.artifact,
         entryPath: resolved.entryPath,
-        content: resolved.classified.text,
+        content: resolved.text,
         command: cmd,
         sessionID,
         feedbackMode: options().feedbackMode,
@@ -235,19 +235,12 @@ export function ViewerPanel(props: {
   }
 
   const launchEditor = () => {
-    const resolved = activeTextEntry()
+    const resolved = resolveTextEntry("$EDITOR")
     if (!resolved) return
-    if (resolved.classified.kind === "binary") {
-      props.context.ui.toast.show({
-        message: "Cannot open binary artifact in $EDITOR (press b for browser)",
-        variant: "info",
-      })
-      return
-    }
     void openInEditor(
       {
         entryPath: resolved.entryPath,
-        content: resolved.classified.text,
+        content: resolved.text,
         renderer: props.context.renderer,
         toast: props.context.ui.toast,
       },

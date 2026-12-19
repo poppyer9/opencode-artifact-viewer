@@ -230,6 +230,65 @@ describe("reviewWithPlannotator", () => {
     expect(fake.toasts).toEqual([{ message: "Approved Release Notes", variant: "info" }])
   })
 
+  test("treats nothingToSend: true as no feedback even when placeholder feedback text is present", async () => {
+    const fake = createFakeContext({ sessionID: "ses_active" })
+    const art = artifact({ id: "art_noop", title: "Spec", entry: "spec.md" })
+
+    await reviewWithPlannotator(
+      {
+        artifact: art,
+        entryPath: "spec.md",
+        content: "# Spec",
+        command: "plannotator",
+        sessionID: "ses_active",
+        feedbackMode: "prompt",
+        client: fake.context.client,
+        toast: fake.context.ui.toast,
+      },
+      {
+        tempRoot: testTempRoot,
+        runCommand: async () => ({
+          exitCode: 0,
+          stdout: JSON.stringify({
+            decision: "approved",
+            feedback: "User reviewed the document and has no feedback.",
+            nothingToSend: true,
+          }),
+          stderr: "",
+        }),
+      },
+    )
+    expect(fake.prompts).toHaveLength(0)
+    expect(fake.toasts).toEqual([{ message: "Approved Spec", variant: "info" }])
+
+    await reviewWithPlannotator(
+      {
+        artifact: art,
+        entryPath: "spec.md",
+        content: "# Spec",
+        command: "plannotator",
+        sessionID: "ses_active",
+        feedbackMode: "prompt",
+        client: fake.context.client,
+        toast: fake.context.ui.toast,
+      },
+      {
+        tempRoot: testTempRoot,
+        runCommand: async () => ({
+          exitCode: 0,
+          stdout: JSON.stringify({
+            decision: "annotated",
+            feedback: "User reviewed the document and has no feedback.",
+            nothingToSend: true,
+          }),
+          stderr: "",
+        }),
+      },
+    )
+    expect(fake.prompts).toHaveLength(0)
+    expect(fake.toasts).toHaveLength(1)
+  })
+
   test("ignores dismissed cancel without error toast and still cleans up temp dir on spawn error", async () => {
     const fake = createFakeContext({ sessionID: "ses_active" })
     const art = artifact({ id: "art_cancel", title: "Draft", entry: "draft.md" })
@@ -488,6 +547,34 @@ describe("openInEditor", () => {
     expect(fs.existsSync(seenTempDir)).toBe(false)
     expect(fake.toasts[1]?.variant).toBe("error")
   })
+
+  test("preserves quoted binary paths and quoted flag arguments in $VISUAL/$EDITOR", async () => {
+    const fake = createFakeContext()
+    let seenCommand = ""
+    let seenArgs: readonly string[] = []
+
+    await openInEditor(
+      {
+        entryPath: "notes.md",
+        content: "hello",
+        renderer: fake.context.renderer,
+        toast: fake.context.ui.toast,
+      },
+      {
+        tempRoot: testTempRoot,
+        env: { EDITOR: '"/Applications/My Editor/code" --wait -c \'set ro\'' },
+        runCommand: async ({ command, args }) => {
+          seenCommand = command
+          seenArgs = args
+          return { exitCode: 0, stdout: "", stderr: "" }
+        },
+      },
+    )
+
+    expect(seenCommand).toBe("/Applications/My Editor/code")
+    expect(seenArgs.slice(0, 3)).toEqual(["--wait", "-c", "set ro"])
+    expect(path.basename(seenArgs[3]!)).toBe("notes.md")
+  })
 })
 
 describe("ViewerPanel external reviewer wiring (Plugin.Context seam)", () => {
@@ -587,8 +674,8 @@ describe("ViewerPanel external reviewer wiring (Plugin.Context seam)", () => {
     await fake.triggerKey("e")
     await view.renderOnce()
     expect(spawned.length).toBe(spawnsBeforeBin)
-    expect(fake.toasts.some((t) => t.message.includes("text and Markdown"))).toBe(true)
-    expect(fake.toasts.some((t) => t.message.includes("binary artifact in $EDITOR"))).toBe(true)
+    expect(fake.toasts.some((t) => t.message.includes("text and Markdown Artifact Entries"))).toBe(true)
+    expect(fake.toasts.some((t) => t.message.includes("$EDITOR") && t.message.includes("Artifact Entries"))).toBe(true)
 
     await fake.triggerKey("b")
     await waitForCondition(() => openedUrls.length === 2)
