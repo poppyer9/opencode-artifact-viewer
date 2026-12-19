@@ -242,6 +242,7 @@ export function ContentView(props: {
   readonly error?: string
   readonly rawMarkdown: boolean
   readonly onScrollRef?: (scroll: ScrollBoxRenderable | undefined) => void
+  readonly onSelectionChange?: (selectedText: string) => void
 }) {
   const renderer = useRenderer()
   const colors = () => panelThemeColors(props.context)
@@ -259,12 +260,20 @@ export function ContentView(props: {
     return classifyContent(entry, content)
   })
 
+  const captureSelection = () => {
+    const selected = renderer.getSelection()?.getSelectedText()?.trim()
+    if (selected) {
+      props.onSelectionChange?.(selected)
+    }
+  }
+
   return (
     <box flexGrow={1} height="100%" minWidth={0} minHeight={0} flexDirection="column" backgroundColor={colors().bgBase}>
       <scrollbox
         ref={(el: ScrollBoxRenderable) => props.onScrollRef?.(el)}
         flexGrow={1}
         minHeight={0}
+        onMouseUp={captureSelection}
       >
         <box flexDirection="column" paddingLeft={2} paddingRight={2} paddingTop={1} paddingBottom={1}>
           <Show

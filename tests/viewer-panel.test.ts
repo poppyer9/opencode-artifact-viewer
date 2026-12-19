@@ -609,9 +609,10 @@ describe("Viewer Panel (session.panel)", () => {
       }
     }
 
-    // 100 cols: 82 (hints) + 6 (v0.1.0) + 6 (padding/gap) = 94 <= 100 -> shows full version & two-tone bold keys
-    const wide = await renderFooterAtWidth(100)
+    // 110 cols: 93 (hints) + 6 (v0.1.0) + 6 (padding/gap) = 105 <= 110 -> shows full version & two-tone bold keys
+    const wide = await renderFooterAtWidth(110)
     expect(wide.footerLine).toContain("v0.1.0")
+    expect(wide.footerLine).toContain("c comment")
     expect(wide.footerLine).toContain("o plannotator")
     expect(wide.footerLine).toContain("Esc/q close")
     const versionSpan = wide.spans.find((s) => s.text.includes("v0.1.0"))
@@ -621,14 +622,14 @@ describe("Viewer Panel (session.panel)", () => {
     expect(Boolean((closeKeySpan?.attributes ?? 0) & TextAttributes.BOLD)).toBe(true)
     expect(closeKeySpan?.fg.toInts()).not.toEqual(closeLabelSpan?.fg.toInts())
 
-    // 90 cols: 82 + 6 + 6 = 94 > 90 -> hides version cleanly instead of clipping it
-    const squeezed = await renderFooterAtWidth(90)
+    // 100 cols: 93 + 6 + 6 = 105 > 100 -> hides version cleanly instead of clipping it
+    const squeezed = await renderFooterAtWidth(100)
     expect(squeezed.footerLine).not.toContain("v0.1.0")
     expect(squeezed.footerLine).toContain("o plannotator")
     expect(squeezed.footerLine).toContain("Esc/q close")
 
-    // 86 cols: 82 (hints) + 4 (padding) = 86 -> gap drops to 0 when left text is empty so hints don't truncate
-    const exactFit = await renderFooterAtWidth(86)
+    // 97 cols: 93 (hints) + 4 (padding) = 97 -> gap drops to 0 when left text is empty so hints don't truncate
+    const exactFit = await renderFooterAtWidth(97)
     expect(exactFit.footerLine).not.toContain("v0.1.0")
     expect(exactFit.footerLine).not.toContain("...")
     expect(exactFit.footerLine).toContain("o plannotator")

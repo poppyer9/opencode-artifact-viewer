@@ -325,8 +325,37 @@ function parsePlannotatorStdout(stdout: string): PlannotatorDecision | undefined
   return undefined
 }
 
+export interface FeedbackDeliveryInput {
+  readonly formatted: string
+  readonly sessionID: string
+  readonly feedbackMode: FeedbackMode
+  readonly client: PluginClient
+  readonly toast: { readonly show: (options: ToastOptions) => void }
+  readonly renderer?: PluginContext["renderer"]
+}
+
 function formatReviewFeedback(title: string, entryPath: string, feedback: string): string {
   return `Review feedback for artifact "${title}" (${entryPath}):\n\n${feedback}`
+}
+
+/** Deliver formatted Review Feedback to the active session prompt or clipboard. Returns true on success. */
+export async function deliverReviewFeedback(
+  input: FeedbackDeliveryInput,
+  deps: Pick<ReviewerDeps, "copyToClipboard"> = {},
+): Promise<boolean> {
+  if (input.feedbackMode === "clipboard") {
+    const copy = deps.copyToClipboard ?? ((text: string) => defaultCopyToClipboard(text, input.renderer))
+    await copy(input.formatted)
+    input.toast.show({ message: "Copied review feedback to clipboard", variant: "info" })
+    return true
+  }
+  if (!input.sessionID) {
+    input.toast.show({ message: "No active session to receive review feedback", variant: "error" })
+    return false
+  }
+  await input.client.session.prompt({ sessionID: input.sessionID, text: input.formatted })
+  input.toast.show({ message: "Sent review feedback to session", variant: "info" })
+  return true
 }
 
 /** Create a cached `plannotator` binary detector keyed by configured command. */
@@ -410,18 +439,17 @@ export async function reviewWithPlannotator(input: PlannotatorReviewInput, deps:
       const feedback = parsed.nothingToSend === true ? "" : rawFeedback
       if (feedback) {
         const formatted = formatReviewFeedback(input.artifact.title, input.entryPath, feedback)
-        if (input.feedbackMode === "clipboard") {
-          const copy = deps.copyToClipboard ?? ((text: string) => defaultCopyToClipboard(text, input.renderer))
-          await copy(formatted)
-          input.toast.show({ message: "Copied review feedback to clipboard", variant: "info" })
-          return
-        }
-        if (!input.sessionID) {
-          input.toast.show({ message: "No active session to receive review feedback", variant: "error" })
-          return
-        }
-        await input.client.session.prompt({ sessionID: input.sessionID, text: formatted })
-        input.toast.show({ message: "Sent review feedback to session", variant: "info" })
+        await deliverReviewFeedback(
+          {
+            formatted,
+            sessionID: input.sessionID,
+            feedbackMode: input.feedbackMode,
+            client: input.client,
+            toast: input.toast,
+            renderer: input.renderer,
+          },
+          deps,
+        )
         return
       }
 

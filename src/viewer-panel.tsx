@@ -1,9 +1,17 @@
 /** @jsxImportSource @opentui/solid */
-import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core"
+import { TextAttributes, type InputRenderable, type ScrollBoxRenderable } from "@opentui/core"
+import { useRenderer } from "@opentui/solid"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
+import {
+  createCommentStore,
+  formatArtifactComments,
+  resolveQuoteLineLabel,
+  type CommentStore,
+} from "./comments.ts"
 import { classifyContent, ContentView, isMarkdownEntry } from "./content-view.tsx"
 import { parseOptions } from "./options.ts"
 import {
+  deliverReviewFeedback,
   detectPlannotator,
   openInBrowser,
   openInEditor,
@@ -32,14 +40,30 @@ export function ViewerPanel(props: {
   readonly plannotatorCommand?: string | false
   readonly inFlightReviews?: Set<string>
   readonly reviewerStatus?: ReviewerStatusTracker
+  readonly commentStore?: CommentStore
   readonly reviewerDeps?: ReviewerDeps
 }) {
+  const renderer = useRenderer()
   const [treeVisible, setTreeVisible] = createSignal(true)
   const [focusPane, setFocusPane] = createSignal<"viewer" | "tree">("viewer")
   const [rawMarkdown, setRawMarkdown] = createSignal(false)
   const [collapsedArtifacts, setCollapsedArtifacts] = createSignal<Record<string, boolean>>({})
   const [treeCursor, setTreeCursor] = createSignal<TreeCursor | undefined>(undefined)
+  const [mode, setMode] = createSignal<"normal" | "compose" | "list" | "confirm-close">("normal")
+  const [pendingSelection, setPendingSelection] = createSignal<string | undefined>(undefined)
+  const [composeTarget, setComposeTarget] = createSignal<
+    | {
+        readonly artifactId: string
+        readonly entryPath: string
+        readonly rawContent: string
+        readonly quote?: string
+        readonly lineLabel?: string
+      }
+    | undefined
+  >(undefined)
+  const [listCursor, setListCursor] = createSignal(0)
   let contentScroll: ScrollBoxRenderable | undefined
+  let commentInput: InputRenderable | undefined
 
   const isTreeFocused = () => treeVisible() && focusPane() === "tree"
 
@@ -185,6 +209,142 @@ export function ViewerPanel(props: {
   const localInFlightReviews = new Set<string>()
   const inFlightReviews = () => props.inFlightReviews ?? localInFlightReviews
   const reviewerStatus = props.reviewerStatus ?? createReviewerStatusTracker()
+  const comments = props.commentStore ?? createCommentStore()
+
+  const activeComments = createMemo(() => {
+    const art = activeArtifact()
+    return art ? comments.list(art.id) : []
+  })
+
+  // Clear stale selection snapshot and transient sub-modes only when the active artifact/entry changes.
+  let prevTargetKey: string | undefined
+  createEffect(() => {
+    const nextKey = `${activeArtifact()?.id ?? ""}:${activeEntryPath() ?? ""}`
+    if (prevTargetKey !== undefined && prevTargetKey !== nextKey) {
+      setPendingSelection(undefined)
+      setMode("normal")
+      setComposeTarget(undefined)
+    }
+    prevTargetKey = nextKey
+  })
+
+  const truncateInline = (text: string, max = 72): string => {
+    const single = text.replace(/\s+/g, " ").trim()
+    return single.length > max ? `${single.slice(0, max - 1)}…` : single
+  }
+
+  const openCommentComposer = () => {
+    const resolved = resolveTextEntry("Inline comments")
+    if (!resolved) return
+    const liveSelection = renderer.getSelection()?.getSelectedText()?.trim()
+    const quote = liveSelection || pendingSelection() || undefined
+    const lineLabel = quote ? resolveQuoteLineLabel(resolved.text, quote) : undefined
+    setComposeTarget({
+      artifactId: resolved.artifact.id,
+      entryPath: resolved.entryPath,
+      rawContent: resolved.text,
+      quote,
+      lineLabel,
+    })
+    setMode("compose")
+    queueMicrotask(() => commentInput?.focus())
+  }
+
+  const submitComment = (value: string) => {
+    const target = composeTarget()
+    const text = value.trim()
+    if (target && text) {
+      comments.add({
+        artifactId: target.artifactId,
+        entryPath: target.entryPath,
+        quote: target.quote,
+        rawContent: target.rawContent,
+        text,
+      })
+      setPendingSelection(undefined)
+      renderer.clearSelection()
+    }
+    setComposeTarget(undefined)
+    setMode("normal")
+  }
+
+  const cancelCompose = () => {
+    setComposeTarget(undefined)
+    setMode("normal")
+  }
+
+  const openCommentsList = () => {
+    const list = activeComments()
+    if (list.length === 0) {
+      props.context.ui.toast.show({ message: "No comments on this artifact", variant: "info" })
+      return
+    }
+    setListCursor((cur) => Math.max(0, Math.min(cur, list.length - 1)))
+    setMode("list")
+  }
+
+  const deleteSelectedComment = () => {
+    const art = activeArtifact()
+    const list = activeComments()
+    if (!art || list.length === 0) {
+      setMode("normal")
+      return
+    }
+    const idx = Math.max(0, Math.min(listCursor(), list.length - 1))
+    const target = list[idx]
+    if (target) {
+      comments.remove(art.id, target.id)
+    }
+    const remaining = comments.list(art.id)
+    if (remaining.length === 0) {
+      setMode("normal")
+      setListCursor(0)
+    } else {
+      setListCursor(Math.min(idx, remaining.length - 1))
+    }
+  }
+
+  const sendActiveComments = async (): Promise<boolean> => {
+    const art = activeArtifact()
+    const list = activeComments()
+    if (!art || list.length === 0) {
+      props.context.ui.toast.show({ message: "No comments to send", variant: "info" })
+      return false
+    }
+    const formatted = formatArtifactComments(art.title, art.entry, list)
+    const sessionID = props.panel.sessionID || props.store.activeSessionID()
+    try {
+      const delivered = await deliverReviewFeedback(
+        {
+          formatted,
+          sessionID,
+          feedbackMode: options().feedbackMode,
+          client: props.context.client,
+          toast: props.context.ui.toast,
+          renderer: props.context.renderer,
+        },
+        props.reviewerDeps,
+      )
+      if (!delivered) return false
+      comments.clear(art.id)
+      setPendingSelection(undefined)
+      setMode("normal")
+      props.panel.close()
+      return true
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      props.context.ui.toast.show({ message: `Failed to send feedback: ${message}`, variant: "error" })
+      return false
+    }
+  }
+
+  const requestClose = () => {
+    if (activeComments().length > 0) {
+      setMode("confirm-close")
+      return
+    }
+    props.panel.close()
+  }
 
   const resolveTextEntry = (toolLabel: string) => {
     const art = activeArtifact()
@@ -273,7 +433,7 @@ export function ViewerPanel(props: {
   }
 
   const hintItems = createMemo((): FooterHint[] => {
-    const items: FooterHint[] = []
+    const items: FooterHint[] = [{ key: "c", label: "comment" }]
     if (plannotatorCommand()) items.push({ key: "o", label: "plannotator" })
     items.push(
       { key: "e", label: "editor" },
@@ -294,101 +454,202 @@ export function ViewerPanel(props: {
       0,
     )
 
-  props.context.keymap.layer(() => ({
-    mode: "global",
-    enabled: () => props.panel.focused,
-    commands: [
-      {
-        bind: "tab",
-        title: "Switch focus between viewer and tree",
-        run: () => {
-          if (!treeVisible()) return
-          setFocusPane((pane) => {
-            const next = pane === "viewer" ? "tree" : "viewer"
-            if (next === "tree" && !treeCursor() && activeArtifact()) {
-              setTreeCursor({ artifactId: activeArtifact()!.id })
+  props.context.keymap.layer(() => {
+    const currentMode = mode()
+    if (currentMode === "compose") {
+      return {
+        mode: "global",
+        enabled: () => props.panel.focused,
+        commands: [
+          {
+            bind: "escape",
+            title: "Cancel comment composer",
+            run: () => cancelCompose(),
+          },
+        ],
+      }
+    }
+    if (currentMode === "list") {
+      return {
+        mode: "global",
+        enabled: () => props.panel.focused,
+        commands: [
+          {
+            bind: "down,j",
+            title: "Next comment",
+            run: () => {
+              const len = activeComments().length
+              if (len > 0) setListCursor((cur) => Math.min(len - 1, cur + 1))
+            },
+          },
+          {
+            bind: "up,k",
+            title: "Previous comment",
+            run: () => {
+              setListCursor((cur) => Math.max(0, cur - 1))
+            },
+          },
+          {
+            bind: "d,backspace",
+            title: "Delete selected comment",
+            run: () => deleteSelectedComment(),
+          },
+          {
+            bind: "shift+s",
+            title: "Send queued comments and close",
+            run: async () => {
+              await sendActiveComments()
+            },
+          },
+          {
+            bind: "escape,shift+c,q",
+            title: "Close comments list",
+            run: () => setMode("normal"),
+          },
+        ],
+      }
+    }
+    if (currentMode === "confirm-close") {
+      return {
+        mode: "global",
+        enabled: () => props.panel.focused,
+        commands: [
+          {
+            bind: "return,y",
+            title: "Send unsent comments and close",
+            run: async () => {
+              await sendActiveComments()
+            },
+          },
+          {
+            bind: "n",
+            title: "Close without sending comments",
+            run: () => {
+              setMode("normal")
+              props.panel.close()
+            },
+          },
+          {
+            bind: "escape",
+            title: "Cancel close",
+            run: () => setMode("normal"),
+          },
+        ],
+      }
+    }
+    return {
+      mode: "global",
+      enabled: () => props.panel.focused,
+      commands: [
+        {
+          bind: "tab",
+          title: "Switch focus between viewer and tree",
+          run: () => {
+            if (!treeVisible()) return
+            setFocusPane((pane) => {
+              const next = pane === "viewer" ? "tree" : "viewer"
+              if (next === "tree" && !treeCursor() && activeArtifact()) {
+                setTreeCursor({ artifactId: activeArtifact()!.id })
+              }
+              return next
+            })
+          },
+        },
+        {
+          bind: "down,j",
+          title: "Scroll down or move down in tree",
+          run: () => {
+            if (isTreeFocused()) {
+              return moveTree(1)
             }
-            return next
-          })
+            contentScroll?.scrollBy(1)
+          },
         },
-      },
-      {
-        bind: "down,j",
-        title: "Scroll down or move down in tree",
-        run: () => {
-          if (isTreeFocused()) {
-            return moveTree(1)
-          }
-          contentScroll?.scrollBy(1)
+        {
+          bind: "up,k",
+          title: "Scroll up or move up in tree",
+          run: () => {
+            if (isTreeFocused()) {
+              return moveTree(-1)
+            }
+            contentScroll?.scrollBy(-1)
+          },
         },
-      },
-      {
-        bind: "up,k",
-        title: "Scroll up or move up in tree",
-        run: () => {
-          if (isTreeFocused()) {
-            return moveTree(-1)
-          }
-          contentScroll?.scrollBy(-1)
+        {
+          bind: "return,space",
+          title: "Expand or select artifact in tree",
+          run: () => {
+            if (isTreeFocused()) {
+              return toggleOrActivateCursor()
+            }
+          },
         },
-      },
-      {
-        bind: "return,space",
-        title: "Expand or select artifact in tree",
-        run: () => {
-          if (isTreeFocused()) {
-            return toggleOrActivateCursor()
-          }
+        {
+          bind: "c",
+          title: "Add inline comment",
+          run: () => openCommentComposer(),
         },
-      },
-      {
-        bind: "m",
-        title: "Toggle raw Markdown",
-        run: () => {
-          if (isMarkdownEntry(activeEntryPath())) {
-            setRawMarkdown((raw) => !raw)
-          }
+        {
+          bind: "shift+s",
+          title: "Send queued comments and close",
+          run: async () => {
+            await sendActiveComments()
+          },
         },
-      },
-      {
-        bind: "f",
-        title: "Toggle artifact tree",
-        run: () => {
-          setTreeVisible((visible) => !visible)
+        {
+          bind: "shift+c",
+          title: "Inspect queued comments",
+          run: () => openCommentsList(),
         },
-      },
-      {
-        bind: "a",
-        title: "Toggle session scope",
-        run: () => toggleScope(),
-      },
-      {
-        bind: "r",
-        title: "Refresh artifacts",
-        run: () => refreshActive(),
-      },
-      {
-        bind: "o",
-        title: "Open in plannotator",
-        run: () => launchPlannotator(),
-      },
-      {
-        bind: "b",
-        title: "Open artifact in browser",
-        run: () => launchBrowser(),
-      },
-      {
-        bind: "e",
-        title: "Open in $EDITOR",
-        run: () => launchEditor(),
-      },
-      {
-        bind: "escape,q",
-        title: "Close artifact viewer",
-        run: () => props.panel.close(),
-      },
-    ],
-  }))
+        {
+          bind: "m",
+          title: "Toggle raw Markdown",
+          run: () => {
+            if (isMarkdownEntry(activeEntryPath())) {
+              setRawMarkdown((raw) => !raw)
+            }
+          },
+        },
+        {
+          bind: "f",
+          title: "Toggle artifact tree",
+          run: () => {
+            setTreeVisible((visible) => !visible)
+          },
+        },
+        {
+          bind: "a",
+          title: "Toggle session scope",
+          run: () => toggleScope(),
+        },
+        {
+          bind: "r",
+          title: "Refresh artifacts",
+          run: () => refreshActive(),
+        },
+        {
+          bind: "o",
+          title: "Open in plannotator",
+          run: () => launchPlannotator(),
+        },
+        {
+          bind: "b",
+          title: "Open artifact in browser",
+          run: () => launchBrowser(),
+        },
+        {
+          bind: "e",
+          title: "Open in $EDITOR",
+          run: () => launchEditor(),
+        },
+        {
+          bind: "escape,q",
+          title: "Close artifact viewer",
+          run: () => requestClose(),
+        },
+      ],
+    }
+  })
 
   const showDistinctEntry = () => {
     const art = activeArtifact()
@@ -397,7 +658,13 @@ export function ViewerPanel(props: {
   }
 
   const versionLabel = `v${PLUGIN_VERSION}`
-  const footerStatus = () => reviewerStatus.text() ?? ""
+  const commentStatus = () => {
+    const count = activeComments().length
+    if (count > 0) return `${count} comment${count === 1 ? "" : "s"} · S send · C list`
+    if (pendingSelection()) return "Selection ready · c comment"
+    return ""
+  }
+  const footerStatus = () => reviewerStatus.text() ?? commentStatus()
   // Only show the idle version when it fits without clipping or squeezing hints.
   const idleVersion = () =>
     props.panel.width >= hintWidth() + versionLabel.length + FOOTER_PADDING_X * 2 + FOOTER_GAP ? versionLabel : ""
@@ -448,6 +715,7 @@ export function ViewerPanel(props: {
           onScrollRef={(scroll) => {
             contentScroll = scroll
           }}
+          onSelectionChange={(text) => setPendingSelection(text)}
         />
         <Show when={treeVisible()}>
           <TreeView
@@ -472,6 +740,110 @@ export function ViewerPanel(props: {
           />
         </Show>
       </box>
+      <Show when={mode() === "compose" && composeTarget()}>
+        {(target) => (
+          <box
+            flexShrink={0}
+            flexDirection="column"
+            paddingLeft={2}
+            paddingRight={2}
+            paddingTop={1}
+            paddingBottom={1}
+            border={["top"]}
+            borderColor={colors().accent}
+            backgroundColor={colors().bgRaised}
+          >
+            <box flexDirection="row" justifyContent="space-between" gap={2}>
+              <text fg={colors().accent} attributes={TextAttributes.BOLD} wrapMode="none" truncate>
+                {target().quote
+                  ? `On: "${truncateInline(target().quote!)}"${target().lineLabel ? ` (${target().lineLabel})` : ""}`
+                  : `General comment on ${target().entryPath}`}
+              </text>
+              <text fg={colors().textFaint} wrapMode="none">
+                Enter add · Esc cancel
+              </text>
+            </box>
+            <input
+              ref={(el: InputRenderable) => {
+                commentInput = el
+              }}
+              focused={true}
+              width="100%"
+              placeholder="Write comment…"
+              backgroundColor={colors().bgBase}
+              focusedBackgroundColor={colors().bgBase}
+              textColor={colors().textBase}
+              focusedTextColor={colors().textBase}
+              placeholderColor={colors().textFaint}
+              onSubmit={(value) => submitComment(typeof value === "string" ? value : (commentInput?.value ?? ""))}
+            />
+          </box>
+        )}
+      </Show>
+      <Show when={mode() === "list"}>
+        <box
+          flexShrink={0}
+          flexDirection="column"
+          paddingLeft={2}
+          paddingRight={2}
+          paddingTop={1}
+          paddingBottom={1}
+          border={["top"]}
+          borderColor={colors().accent}
+          backgroundColor={colors().bgRaised}
+        >
+          <box flexDirection="row" justifyContent="space-between" gap={2}>
+            <text fg={colors().accent} attributes={TextAttributes.BOLD} wrapMode="none">
+              {`Comments (${activeComments().length})`}
+            </text>
+            <text fg={colors().textFaint} wrapMode="none">
+              j/k select · d delete · S send · Esc back
+            </text>
+          </box>
+          <For each={activeComments()}>
+            {(item, idx) => {
+              const selected = () => idx() === Math.min(listCursor(), activeComments().length - 1)
+              const prefix = () => {
+                const parts: string[] = [`${idx() + 1}.`]
+                if (item.lineLabel) parts.push(`(${item.lineLabel})`)
+                if (item.quote) parts.push(`"${truncateInline(item.quote, 32)}"`)
+                return parts.join(" ")
+              }
+              return (
+                <text
+                  fg={selected() ? colors().textBase : colors().textMuted}
+                  bg={selected() ? colors().bgSelection : undefined}
+                  wrapMode="none"
+                  truncate
+                >
+                  {`${selected() ? "▸" : " "} ${prefix()} → ${truncateInline(item.text, 48)}`}
+                </text>
+              )
+            }}
+          </For>
+        </box>
+      </Show>
+      <Show when={mode() === "confirm-close"}>
+        <box
+          flexShrink={0}
+          flexDirection="row"
+          justifyContent="space-between"
+          paddingLeft={2}
+          paddingRight={2}
+          height={2}
+          border={["top"]}
+          borderColor={colors().warning}
+          backgroundColor={colors().bgRaised}
+          gap={2}
+        >
+          <text fg={colors().warning} attributes={TextAttributes.BOLD} wrapMode="none" truncate>
+            {`${activeComments().length} unsent comment${activeComments().length === 1 ? "" : "s"} — Send? [Y/n]`}
+          </text>
+          <text fg={colors().textMuted} wrapMode="none">
+            Enter/y send · n close · Esc cancel
+          </text>
+        </box>
+      </Show>
       <box
         height={2}
         flexShrink={0}

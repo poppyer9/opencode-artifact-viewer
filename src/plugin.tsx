@@ -1,6 +1,7 @@
 /** @jsxImportSource @opentui/solid */
 import { Show } from "solid-js"
 import { ArtifactCommands } from "./commands.ts"
+import { createCommentStore } from "./comments.ts"
 import { parseOptions } from "./options.ts"
 import { createPlannotatorDetector, type ReviewerDeps } from "./reviewers.ts"
 import { PLUGIN_ID, PLUGIN_VERSION } from "./server.ts"
@@ -20,6 +21,7 @@ export const setup = (context: PluginContext, reviewerDeps?: ReviewerDeps) => {
   const plannotatorCommand = createPlannotatorDetector(reviewerDeps).detect(options.plannotator)
   const inFlightReviews = new Set<string>()
   const reviewerStatus = createReviewerStatusTracker()
+  const commentStore = createCommentStore()
 
   const cleanups: Array<(() => void) | undefined> = []
 
@@ -55,6 +57,7 @@ export const setup = (context: PluginContext, reviewerDeps?: ReviewerDeps) => {
             plannotatorCommand={plannotatorCommand}
             inFlightReviews={inFlightReviews}
             reviewerStatus={reviewerStatus}
+            commentStore={commentStore}
             reviewerDeps={reviewerDeps}
           />
         </Show>
