@@ -1,4 +1,4 @@
-# Spec: `opencode-artifacts` — Generic OpenCode v2 TUI Artifact Viewer
+# Spec: `opencode-artifact-viewer` — Generic OpenCode v2 TUI Artifact Viewer
 
 **Status:** Implemented (v0.1.0)
 **Glossary:** [GLOSSARY.md](GLOSSARY.md)
@@ -14,7 +14,7 @@ When using OpenCode TUI with an ACP bridge or any OpenCode server that publishes
 
 ## Solution
 
-`opencode-artifacts` is a standalone, generic OpenCode v2 TUI plugin that consumes OpenCode's official `/api/experimental/artifacts` endpoints and `artifact.updated` SSE events with **zero changes to `opencode`**:
+`opencode-artifact-viewer` is a standalone, generic OpenCode v2 TUI plugin that consumes OpenCode's official `/api/experimental/artifacts` endpoints and `artifact.updated` SSE events with **zero changes to `opencode`**:
 
 - A compact, auto-hiding **Artifact Sidebar** tree in OpenCode's right sidebar while chatting (`[ Chat | Sidebar ]`).
 - A fullscreen **Viewer Panel** (`[ Viewer (left) | Tree (right) ]`) opened by clicking any sidebar item or running `/artifact [name]`, with `f` toggling a distraction-free full-width viewer (no tree), `a` toggling **Session Scope**, and `o` / `b` / `e` invoking **External Reviewers** (`plannotator`, browser, `$EDITOR`) that route **Review Feedback** back to the active session.
@@ -48,7 +48,7 @@ Any server or ACP bridge implementing the `/api/experimental/artifacts` endpoint
 21. As an OpenCode TUI user, I want approving an **Artifact** in `plannotator` with no comments to show an `"Approved <title>"` toast without sending an unnecessary prompt, so that clean approvals don't waste a turn.
 22. As an OpenCode TUI user, I want to press `e` to open a temporary copy of the active **Artifact Entry** in `$EDITOR`, so that I can use my preferred editor/pager when desired.
 23. As an OpenCode TUI user, I want both the **Artifact Sidebar** and **Viewer Panel** to refresh automatically when `artifact.updated` SSE events arrive, so that newly generated or edited **Artifacts** appear immediately.
-24. As a remote OpenCode `--server` user, I want `opencode-artifacts` (including `plannotator` and `$EDITOR` via fetched temp files) to work without reading any server-local filesystem paths, so that remote/SSH sessions behave identically to local ones.
+24. As a remote OpenCode `--server` user, I want `opencode-artifact-viewer` (including `plannotator` and `$EDITOR` via fetched temp files) to work without reading any server-local filesystem paths, so that remote/SSH sessions behave identically to local ones.
 25. As an OpenCode TUI user, I want all plugin configuration to live in OpenCode v2's standard `cli.json` plugin `options` (`sidebar`, `feedbackMode`, `plannotator`, `slash`), so that there are no extra dotfiles to manage.
 
 ---
@@ -56,10 +56,10 @@ Any server or ACP bridge implementing the `/api/experimental/artifacts` endpoint
 ## Implementation Decisions
 
 1. **Protocol Contract (ADR 0001):**
-   - `opencode-artifacts` is a standalone, generic OpenCode v2 (`>=2.2.4`) TUI plugin using Bun, TypeScript, and Solid/OpenTUI.
+   - `opencode-artifact-viewer` is a standalone, generic OpenCode v2 (`>=2.2.4`) TUI plugin using Bun, TypeScript, and Solid/OpenTUI.
    - It communicates exclusively through OpenCode's `/api/experimental/artifacts` endpoints (`list`, `get`, `view`), `artifact.updated` SSE events, and `session.prompt` — zero coupling to server storage layout.
 
-2. **Plugin Architecture (`opencode-artifacts`):**
+2. **Plugin Architecture (`opencode-artifact-viewer`):**
    - **Data & Store module (`src/store.ts`, `src/tree.ts`):** Wraps `experimental.artifacts.list`, `get`, and `view`; maintains per-session reactive cache invalidated by `artifact.updated` SSE; resolves child sessions to root session via `data.session.root(sessionID)`; builds the grouped tree (`Artifact Group` → `Artifact` → `Artifact Entry` for multi-file artifacts) sorted newest-updated first.
    - **Options module (`src/options.ts`):** Reads `context.options` with defaults: `sidebar: true`, `feedbackMode: "prompt"`, `plannotator: "plannotator"` (or `false`), `slash: "artifact"`.
    - **Sidebar module (`src/sidebar.tsx`):** Renders a compact, foldable **Artifact Sidebar** tree in `sidebar.content` with an inline `Session / All` header toggle when `sidebar !== false` and count > 0 in the active **Session Scope**; clicking any row sets the selected artifact/entry and opens the fullscreen **Viewer Panel**.

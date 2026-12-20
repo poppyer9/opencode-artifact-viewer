@@ -1,5 +1,5 @@
 {
-  "name": "opencode-artifacts",
+  "name": "opencode-artifact-viewer",
   "version": "0.1.0",
   "description": "OpenCode v2 TUI artifact browsing and review plugin consuming /api/experimental/artifacts.",
   "type": "module",
@@ -7,10 +7,10 @@
   "author": "poppyer9",
   "repository": {
     "type": "git",
-    "url": "https://github.com/poppyer9/opencode-artifacts"
+    "url": "git+https://github.com/poppyer9/opencode-artifact-viewer.git"
   },
-  "homepage": "https://github.com/poppyer9/opencode-artifacts#readme",
-  "bugs": "https://github.com/poppyer9/opencode-artifacts/issues",
+  "homepage": "https://github.com/poppyer9/opencode-artifact-viewer#readme",
+  "bugs": "https://github.com/poppyer9/opencode-artifact-viewer/issues",
   "keywords": [
     "opencode",
     "opencode-plugin",
@@ -41,7 +41,7 @@
     "build": "bun run scripts/build-tui.ts",
     "screenshot": "bun --conditions=browser --preload @opentui/solid/preload scripts/render-screenshot.ts",
     "prepack": "bun run build",
-    "prepublishOnly": "bun run check",
+    "prepublishOnly": "bun run check && bun run build",
     "prepare": "bun run build"
   },
   "dependencies": {

@@ -234,8 +234,8 @@ describe("createArtifactStore", () => {
   })
 
   test("plugin setup wires store and returns cleanup", async () => {
-    expect(PLUGIN_ID).toBe("opencode-artifacts")
-    expect(SERVER_PLUGIN_ID).toBe("opencode-artifacts")
+    expect(PLUGIN_ID).toBe("opencode-artifact-viewer")
+    expect(SERVER_PLUGIN_ID).toBe("opencode-artifact-viewer")
     const fake = createFakeContext({ options: { slash: "art", sidebar: false } })
     const cleanup = await plugin.setup(fake.context)
     expect(typeof cleanup).toBe("function")

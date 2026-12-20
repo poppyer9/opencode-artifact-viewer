@@ -7,7 +7,7 @@
  */
 declare const __PLUGIN_VERSION__: string | undefined
 
-export const PLUGIN_ID = "opencode-artifacts"
+export const PLUGIN_ID = "opencode-artifact-viewer"
 export const PLUGIN_VERSION = typeof __PLUGIN_VERSION__ === "string" ? __PLUGIN_VERSION__ : "0.1.0"
 
 export default {

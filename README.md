@@ -1,5 +1,6 @@
-# opencode-artifacts
+# opencode-artifact-viewer
 
+[![npm version](https://img.shields.io/npm/v/opencode-artifact-viewer)](https://www.npmjs.com/package/opencode-artifact-viewer)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 OpenCode v2 **TUI plugin** for browsing, reading, and reviewing session deliverables published over `/api/experimental/artifacts`.
@@ -24,13 +25,28 @@ OpenCode v2 **TUI plugin** for browsing, reading, and reviewing session delivera
 
 ## Installation
 
+### npm
+
+Add `"opencode-artifact-viewer"` to `plugins` in your OpenCode v2 `cli.json` (or `opencode.json`):
+
+```jsonc
+// ~/.config/opencode/cli.json
+{
+  "plugins": [
+    "opencode-artifact-viewer"
+  ]
+}
+```
+
+Restart OpenCode after installing or changing options.
+
 ### Local Checkout
 
 Clone, install dependencies, build `dist/tui.js`, and point `plugins` at the local directory in your OpenCode v2 `cli.json` (or `opencode.json`):
 
 ```bash
-git clone https://github.com/poppyer9/opencode-artifacts.git
-cd opencode-artifacts
+git clone https://github.com/poppyer9/opencode-artifact-viewer.git
+cd opencode-artifact-viewer
 bun install
 bun run build
 ```
@@ -39,26 +55,12 @@ bun run build
 // ~/.config/opencode/cli.json
 {
   "plugins": [
-    "/path/to/opencode-artifacts"
+    "/path/to/opencode-artifact-viewer"
   ]
 }
 ```
 
 Restart OpenCode after building or changing options.
-
-### npm (Coming Soon)
-
-> [!NOTE]
-> `opencode-artifacts` is not published to npm yet. Once published, you will be able to install it directly by package name:
->
-> ```jsonc
-> // ~/.config/opencode/cli.json
-> {
->   "plugins": [
->     "opencode-artifacts"
->   ]
-> }
-> ```
 
 ## Configuration
 
@@ -78,7 +80,7 @@ Example:
 {
   "plugins": [
     [
-      "/path/to/opencode-artifacts",
+      "opencode-artifact-viewer",
       {
         "sidebar": true,
         "feedbackMode": "prompt",

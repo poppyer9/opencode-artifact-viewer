@@ -49,11 +49,12 @@ export function resolveVersion(
   return pkgVersion
 }
 
-/** Resolve build metadata from `package.json` and local git state. */
-export function resolveBuildInfo(rootDir = ROOT): BuildInfo {
+/** Resolve build metadata from `package.json`, local git state, and CI tag env vars. */
+export function resolveBuildInfo(rootDir = ROOT, env: NodeJS.ProcessEnv = process.env): BuildInfo {
   const pkg = JSON.parse(readFileSync(join(rootDir, "package.json"), "utf8")) as { version: string }
   const pkgVersion = pkg.version
-  const exactTag = gitOutput(rootDir, ["describe", "--exact-match", "--tags", "--match", "v[0-9]*"])
+  const envTag = env.GITHUB_REF_TYPE === "tag" ? env.GITHUB_REF_NAME?.trim() || undefined : undefined
+  const exactTag = gitOutput(rootDir, ["describe", "--exact-match", "--tags", "--match", "v[0-9]*"]) ?? envTag
   const commit = gitOutput(rootDir, ["rev-parse", "--short", "HEAD"]) ?? "unknown"
   const dirty = (gitOutput(rootDir, ["status", "--porcelain"]) ?? "") !== ""
   const commitDate =

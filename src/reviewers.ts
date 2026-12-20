@@ -168,7 +168,7 @@ async function withTempEntryFile<T>(
   tempRoot: string,
   fn: (tmpFile: string) => Promise<T>,
 ): Promise<T> {
-  const tmpDir = await mkdtemp(path.join(tempRoot, "opencode-artifacts-"))
+  const tmpDir = await mkdtemp(path.join(tempRoot, "opencode-artifact-viewer-"))
   const tmpFile = path.join(tmpDir, safeEntryFilename(entryPath))
   try {
     await writeFile(tmpFile, content, "utf8")

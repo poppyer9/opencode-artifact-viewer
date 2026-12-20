@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Render realistic TUI screenshots of `opencode-artifacts` (Viewer Panel and
+ * Render realistic TUI screenshots of `opencode-artifact-viewer` (Viewer Panel and
  * Artifact Sidebar) from the real Solid/OpenTUI components into PNGs for README.
  *
  *   bun run screenshot
@@ -262,7 +262,7 @@ function createDemoSetup() {
             "| **Plannotator** | `o` | Line-level review routed back to session |",
             "",
             "```ts",
-            'export const PLUGIN_ID = "opencode-artifacts"',
+            'export const PLUGIN_ID = "opencode-artifact-viewer"',
             "```",
             "",
             "- Press `f` to toggle distraction-free full width",

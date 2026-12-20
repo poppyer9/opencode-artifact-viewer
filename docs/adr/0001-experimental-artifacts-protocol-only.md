@@ -1,6 +1,6 @@
 # Consume Only OpenCode's `/api/experimental/artifacts` Protocol
 
-`opencode-artifacts` fetches all artifact lists, file contents, binary assets, and live updates exclusively through OpenCode's `/api/experimental/artifacts` HTTP endpoints and `artifact.updated` SSE events — never by reading local filesystem paths (such as `~/.gemini/antigravity-cli/brain/` or `~/.opencode-acp-client/sessions.json`).
+`opencode-artifact-viewer` fetches all artifact lists, file contents, binary assets, and live updates exclusively through OpenCode's `/api/experimental/artifacts` HTTP endpoints and `artifact.updated` SSE events — never by reading local filesystem paths (such as `~/.gemini/antigravity-cli/brain/` or `~/.opencode-acp-client/sessions.json`).
 
 ## Considered Options
 
