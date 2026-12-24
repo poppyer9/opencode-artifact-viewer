@@ -57,10 +57,10 @@ Any server or ACP bridge implementing the `/api/experimental/artifacts` endpoint
 
 1. **Protocol Contract (ADR 0001):**
    - `opencode-artifact-viewer` is a standalone, generic OpenCode v2 (`>=2.2.4`) TUI plugin using Bun, TypeScript, and Solid/OpenTUI.
-   - It communicates exclusively through OpenCode's `/api/experimental/artifacts` endpoints (`list`, `get`, `view`), `artifact.updated` SSE events, and `session.prompt` — zero coupling to server storage layout.
+   - It communicates exclusively through OpenCode's `/api/experimental/artifacts` endpoints (`list`, `get`, `view`), OpenCode SSE events (`artifact.updated` plus `session.tool.{input.started,success,failed}` fallback for `artifact_create`/`update`/`delete` tool mutations), and `session.prompt` — zero coupling to server storage layout.
 
 2. **Plugin Architecture (`opencode-artifact-viewer`):**
-   - **Data & Store module (`src/store.ts`, `src/tree.ts`):** Wraps `experimental.artifacts.list`, `get`, and `view`; maintains per-session reactive cache invalidated by `artifact.updated` SSE; resolves child sessions to root session via `data.session.root(sessionID)`; builds the grouped tree (`Artifact Group` → `Artifact` → `Artifact Entry` for multi-file artifacts) sorted newest-updated first.
+   - **Data & Store module (`src/store.ts`, `src/tree.ts`):** Wraps `experimental.artifacts.list`, `get`, and `view`; maintains per-session reactive cache invalidated by `artifact.updated` SSE and completed `artifact_create`/`update`/`delete` tool SSE events; resolves child sessions to root session via `data.session.root(sessionID)`; builds the grouped tree (`Artifact Group` → `Artifact` → `Artifact Entry` for multi-file artifacts) sorted newest-updated first.
    - **Options module (`src/options.ts`):** Reads `context.options` with defaults: `sidebar: true`, `feedbackMode: "prompt"`, `plannotator: "plannotator"` (or `false`), `slash: "artifact"`.
    - **Sidebar module (`src/sidebar.tsx`):** Renders a compact, foldable **Artifact Sidebar** tree in `sidebar.content` with an inline `Session / All` header toggle when `sidebar !== false` and count > 0 in the active **Session Scope**; clicking any row sets the selected artifact/entry and opens the fullscreen **Viewer Panel**.
    - **Command module (`src/commands.ts`):** Registers a single slash command (default `/artifact`, `arguments: true`, no alias) + command palette entry with `bind: false`. Empty args select the latest artifact; non-empty args match title or entry path.

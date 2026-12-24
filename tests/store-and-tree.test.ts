@@ -231,34 +231,27 @@ describe("createArtifactStore", () => {
     await store.loadContent("art_1")
     const listCallsBefore = fake.calls.list.length
 
-    // Unrelated tools and read-only artifact_read should not trigger a refresh
-    fake.emitEvent("session.tool.input.started", {
-      type: "session.tool.input.started",
-      data: { sessionID: "ses_root", assistantMessageID: "msg_1", id: "call_bash", name: "bash" },
-    })
-    fake.emitEvent("session.tool.success", {
-      type: "session.tool.success",
-      data: { sessionID: "ses_root", assistantMessageID: "msg_1", id: "call_bash", executed: true },
-    })
-    fake.emitEvent("session.tool.input.started", {
-      type: "session.tool.input.started",
-      data: { sessionID: "ses_root", assistantMessageID: "msg_1", id: "call_read", name: "opencode_artifact_read" },
-    })
-    fake.emitEvent("session.tool.success", {
-      type: "session.tool.success",
-      data: { sessionID: "ses_root", assistantMessageID: "msg_1", id: "call_read", executed: true },
-    })
-    // Failed artifact_create should not trigger a refresh
-    fake.emitEvent("session.tool.input.started", {
-      type: "session.tool.input.started",
-      data: { sessionID: "ses_root", assistantMessageID: "msg_1", id: "call_fail", name: "opencode_artifact_create" },
-    })
-    fake.emitEvent("session.tool.failed", {
-      type: "session.tool.failed",
-      data: { sessionID: "ses_root", assistantMessageID: "msg_1", id: "call_fail", executed: true },
-    })
-    await Promise.resolve()
-    await Promise.resolve()
+    const emitToolLifecycle = async (
+      id: string,
+      name: string,
+      outcome: "session.tool.success" | "session.tool.failed" = "session.tool.success",
+    ) => {
+      fake.emitEvent("session.tool.input.started", {
+        type: "session.tool.input.started",
+        data: { sessionID: "ses_root", assistantMessageID: "msg_1", id, name },
+      })
+      fake.emitEvent(outcome, {
+        type: outcome,
+        data: { sessionID: "ses_root", assistantMessageID: "msg_1", id, executed: true },
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+    }
+
+    // Unrelated tools, read-only artifact_read, and failed mutations should not trigger a refresh
+    await emitToolLifecycle("call_bash", "bash")
+    await emitToolLifecycle("call_read", "opencode_artifact_read")
+    await emitToolLifecycle("call_fail", "opencode_artifact_create", "session.tool.failed")
     expect(fake.calls.list.length).toBe(listCallsBefore)
 
     // Successful opencode_artifact_create invalidates cached content and refreshes list
@@ -266,46 +259,18 @@ describe("createArtifactStore", () => {
     fake.setArtifacts([a1, a2])
     fake.setContent("art_1", { info: a1, files: { "art_1.md": "v2" } })
 
-    fake.emitEvent("session.tool.input.started", {
-      type: "session.tool.input.started",
-      data: { sessionID: "ses_root", assistantMessageID: "msg_2", id: "call_create", name: "opencode_artifact_create" },
-    })
-    fake.emitEvent("session.tool.success", {
-      type: "session.tool.success",
-      data: { sessionID: "ses_root", assistantMessageID: "msg_2", id: "call_create", executed: true },
-    })
-    await Promise.resolve()
-    await Promise.resolve()
-
+    await emitToolLifecycle("call_create", "opencode_artifact_create")
     expect(store.artifacts().map((a) => a.id)).toEqual(["art_2", "art_1"])
     expect((await store.loadContent("art_1"))?.files["art_1.md"]).toBe("v2")
 
     // Also handles unnamespaced artifact_update and dot-namespaced opencode.artifact_delete
     const a3 = artifact({ id: "art_3", title: "Updated", time: { created: 3, updated: 300 } })
     fake.setArtifacts([a3])
-    fake.emitEvent("session.tool.input.started", {
-      type: "session.tool.input.started",
-      data: { sessionID: "ses_root", assistantMessageID: "msg_3", id: "call_upd", name: "artifact_update" },
-    })
-    fake.emitEvent("session.tool.success", {
-      type: "session.tool.success",
-      data: { sessionID: "ses_root", assistantMessageID: "msg_3", id: "call_upd", executed: true },
-    })
-    await Promise.resolve()
-    await Promise.resolve()
+    await emitToolLifecycle("call_upd", "artifact_update")
     expect(store.artifacts().map((a) => a.id)).toEqual(["art_3"])
 
     fake.setArtifacts([])
-    fake.emitEvent("session.tool.input.started", {
-      type: "session.tool.input.started",
-      data: { sessionID: "ses_root", assistantMessageID: "msg_4", id: "call_del", name: "opencode.artifact_delete" },
-    })
-    fake.emitEvent("session.tool.success", {
-      type: "session.tool.success",
-      data: { sessionID: "ses_root", assistantMessageID: "msg_4", id: "call_del", executed: true },
-    })
-    await Promise.resolve()
-    await Promise.resolve()
+    await emitToolLifecycle("call_del", "opencode.artifact_delete")
     expect(store.artifacts()).toEqual([])
 
     store.dispose()
