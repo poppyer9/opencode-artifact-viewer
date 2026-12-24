@@ -10,6 +10,7 @@ const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
   exports: Record<string, string>
   files: string[]
 }
+const versionPattern = new RegExp(`^${pkg.version.replaceAll(".", "\\.")}(-\\d{8}\\.[0-9a-f]+)?$`)
 const bundlePath = join(root, "dist", "tui.js")
 const buildInfoPath = join(root, "dist", "build-info.json")
 
@@ -21,7 +22,9 @@ describe("OpenCode v2 plugin packaging & build", () => {
     expect(resolveVersion("0.1.0", "v0.0.9", "20261218", "f3831a9")).toBe("0.1.0-20261218.f3831a9")
     expect(resolveVersion("0.1.0", undefined, "20261218", "f3831a9")).toBe("0.1.0-20261218.f3831a9")
     expect(resolveVersion("0.1.0", undefined, undefined, undefined)).toBe("0.1.0")
-    expect(resolveBuildInfo(root, { GITHUB_REF_TYPE: "tag", GITHUB_REF_NAME: "v0.1.0" }).version).toBe("0.1.0")
+    expect(resolveBuildInfo(root, { GITHUB_REF_TYPE: "tag", GITHUB_REF_NAME: `v${pkg.version}` }).version).toBe(
+      pkg.version,
+    )
   })
 
   test("builds dist/tui.js keeping solid-js and @opentui/solid external", async () => {
@@ -38,7 +41,7 @@ describe("OpenCode v2 plugin packaging & build", () => {
 
     const buildInfo = JSON.parse(readFileSync(buildInfoPath, "utf8")) as { version: string; commit: string }
     expect(buildInfo.version).toBe(result.buildInfo.version)
-    expect(buildInfo.version).toMatch(/^0\.1\.0(-\d{8}\.[0-9a-f]+)?$/)
+    expect(buildInfo.version).toMatch(versionPattern)
   })
 
   test("server and built tui entries share the same plugin id", async () => {
@@ -56,6 +59,6 @@ describe("OpenCode v2 plugin packaging & build", () => {
     expect(typeof srv.default.setup).toBe("function")
     expect(tui.default.id).toBe("opencode-artifact-viewer")
     expect(typeof tui.default.setup).toBe("function")
-    expect(tui.PLUGIN_VERSION).toMatch(/^0\.1\.0(-\d{8}\.[0-9a-f]+)?$/)
+    expect(tui.PLUGIN_VERSION).toMatch(versionPattern)
   })
 })
