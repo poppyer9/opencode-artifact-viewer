@@ -20,7 +20,17 @@ OpenCode v2 **TUI plugin** for browsing, reading, and reviewing session delivera
 ## Requirements
 
 - **OpenCode v2** (`>= 2.2.4`) with bundled **OpenTUI `>= 0.6.6`**
-- An OpenCode server or ACP bridge implementing `/api/experimental/artifacts` (`list`, `get`, `view`) and `artifact.updated` SSE events
+- An OpenCode server or ACP bridge implementing `/api/experimental/artifacts` (`list`, `get`, `view`)
+  - **Native (pure) OpenCode**: `experimental.artifacts` is off by default in release builds. Enable it in `~/.config/opencode/opencode.json` (or `opencode.jsonc`) so OpenCode serves `/api/experimental/artifacts` and registers the `artifact_create` / `artifact_read` / `artifact_update` / `artifact_delete` agent tools:
+    ```jsonc
+    // ~/.config/opencode/opencode.jsonc
+    {
+      "experimental": {
+        "artifacts": true
+      }
+    }
+    ```
+    (Alternatively, launch OpenCode with `OPENCODE_FLAGS=artifacts`.)
 - Optional: [`plannotator`](https://github.com/backnotprop/plannotator) on `PATH` for interactive line-level Markdown/Mermaid review (`o`)
 
 ## Installation
