@@ -131,6 +131,33 @@ describe("/artifact slash command & palette", () => {
     await app.dispose()
     await cleanup?.()
   })
+
+  test("refreshes stale cached list when /artifact is invoked after an artifact is created without SSE", async () => {
+    const fake = createFakeContext({
+      sessionID: "ses_root",
+      artifacts: [],
+    })
+    const cleanup = await plugin.setup(fake.context)
+    const app = await mountAppSlot(fake)
+    const cmd = fake.getCommands()[0]!
+
+    // Initial /artifact caches empty session, then closes
+    await cmd.run("")
+    expect(fake.panelInput()?.name).toBe("artifacts")
+    await cmd.run("")
+    expect(fake.panelInput()).toBeUndefined()
+
+    // Artifact created on server without emitting artifact.updated or tool SSE
+    const created = artifact({ id: "art_fresh", title: "Fresh Report", entry: "report.md" })
+    fake.setArtifacts([created])
+
+    await cmd.run("")
+    expect(fake.panelInput()?.name).toBe("artifacts")
+    expect(fake.calls.get.at(-1)).toBe("art_fresh")
+
+    await app.dispose()
+    await cleanup?.()
+  })
 })
 
 describe("Artifact Sidebar (sidebar.content)", () => {

@@ -211,6 +211,107 @@ describe("createArtifactStore", () => {
     stopRoot()
   })
 
+  test("invalidates and refreshes when artifact_create/update/delete tools succeed without artifact.updated SSE", async () => {
+    const a1 = artifact({ id: "art_1", title: "Initial", time: { created: 1, updated: 100 } })
+    const fake = createFakeContext({
+      sessionID: "ses_root",
+      artifacts: [a1],
+      contents: {
+        art_1: { info: a1, files: { "art_1.md": "v1" } },
+      },
+    })
+
+    let store!: ReturnType<typeof createArtifactStore>
+    const stopRoot = createRoot((d) => {
+      store = createArtifactStore(fake.context)
+      return d
+    })
+
+    await store.refresh({ sessionID: "ses_root" })
+    await store.loadContent("art_1")
+    const listCallsBefore = fake.calls.list.length
+
+    // Unrelated tools and read-only artifact_read should not trigger a refresh
+    fake.emitEvent("session.tool.input.started", {
+      type: "session.tool.input.started",
+      data: { sessionID: "ses_root", assistantMessageID: "msg_1", id: "call_bash", name: "bash" },
+    })
+    fake.emitEvent("session.tool.success", {
+      type: "session.tool.success",
+      data: { sessionID: "ses_root", assistantMessageID: "msg_1", id: "call_bash", executed: true },
+    })
+    fake.emitEvent("session.tool.input.started", {
+      type: "session.tool.input.started",
+      data: { sessionID: "ses_root", assistantMessageID: "msg_1", id: "call_read", name: "opencode_artifact_read" },
+    })
+    fake.emitEvent("session.tool.success", {
+      type: "session.tool.success",
+      data: { sessionID: "ses_root", assistantMessageID: "msg_1", id: "call_read", executed: true },
+    })
+    // Failed artifact_create should not trigger a refresh
+    fake.emitEvent("session.tool.input.started", {
+      type: "session.tool.input.started",
+      data: { sessionID: "ses_root", assistantMessageID: "msg_1", id: "call_fail", name: "opencode_artifact_create" },
+    })
+    fake.emitEvent("session.tool.failed", {
+      type: "session.tool.failed",
+      data: { sessionID: "ses_root", assistantMessageID: "msg_1", id: "call_fail", executed: true },
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(fake.calls.list.length).toBe(listCallsBefore)
+
+    // Successful opencode_artifact_create invalidates cached content and refreshes list
+    const a2 = artifact({ id: "art_2", title: "Created", time: { created: 2, updated: 200 } })
+    fake.setArtifacts([a1, a2])
+    fake.setContent("art_1", { info: a1, files: { "art_1.md": "v2" } })
+
+    fake.emitEvent("session.tool.input.started", {
+      type: "session.tool.input.started",
+      data: { sessionID: "ses_root", assistantMessageID: "msg_2", id: "call_create", name: "opencode_artifact_create" },
+    })
+    fake.emitEvent("session.tool.success", {
+      type: "session.tool.success",
+      data: { sessionID: "ses_root", assistantMessageID: "msg_2", id: "call_create", executed: true },
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(store.artifacts().map((a) => a.id)).toEqual(["art_2", "art_1"])
+    expect((await store.loadContent("art_1"))?.files["art_1.md"]).toBe("v2")
+
+    // Also handles unnamespaced artifact_update and dot-namespaced opencode.artifact_delete
+    const a3 = artifact({ id: "art_3", title: "Updated", time: { created: 3, updated: 300 } })
+    fake.setArtifacts([a3])
+    fake.emitEvent("session.tool.input.started", {
+      type: "session.tool.input.started",
+      data: { sessionID: "ses_root", assistantMessageID: "msg_3", id: "call_upd", name: "artifact_update" },
+    })
+    fake.emitEvent("session.tool.success", {
+      type: "session.tool.success",
+      data: { sessionID: "ses_root", assistantMessageID: "msg_3", id: "call_upd", executed: true },
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(store.artifacts().map((a) => a.id)).toEqual(["art_3"])
+
+    fake.setArtifacts([])
+    fake.emitEvent("session.tool.input.started", {
+      type: "session.tool.input.started",
+      data: { sessionID: "ses_root", assistantMessageID: "msg_4", id: "call_del", name: "opencode.artifact_delete" },
+    })
+    fake.emitEvent("session.tool.success", {
+      type: "session.tool.success",
+      data: { sessionID: "ses_root", assistantMessageID: "msg_4", id: "call_del", executed: true },
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(store.artifacts()).toEqual([])
+
+    store.dispose()
+    stopRoot()
+  })
+
   test("does not fetch project-wide artifacts in current scope when active session is empty", async () => {
     const fake = createFakeContext({
       artifacts: [artifact({ id: "art_other", sessionID: "ses_other" })],

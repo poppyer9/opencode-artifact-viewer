@@ -35,9 +35,7 @@ export function ArtifactCommands(props: {
             return
           }
 
-          if (sessionID) {
-            await props.store.ensureSession(sessionID)
-          }
+          await props.store.refresh(sessionID ? { sessionID } : undefined)
 
           const list = props.store.artifacts()
           if (list.length === 0) {

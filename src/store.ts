@@ -23,6 +23,20 @@ export interface ArtifactStore {
   dispose(): void
 }
 
+const ARTIFACT_MUTATION_TOOL_RE = /(?:^|[._])artifact_(?:create|update|delete)$/
+const MAX_PENDING_ARTIFACT_TOOLS = 64
+
+function extractToolEventData(event: unknown): { readonly id?: string; readonly name?: string } | undefined {
+  if (!event || typeof event !== "object") return undefined
+  const data = (event as { readonly data?: unknown }).data
+  if (!data || typeof data !== "object") return undefined
+  const rec = data as { readonly id?: unknown; readonly name?: unknown }
+  return {
+    id: typeof rec.id === "string" && rec.id.length > 0 ? rec.id : undefined,
+    name: typeof rec.name === "string" ? rec.name : undefined,
+  }
+}
+
 function scopeCacheKey(scope: SessionScope, rootSessionID: string): string | undefined {
   if (scope === "all") return "all:*"
   return rootSessionID ? `current:${rootSessionID}` : undefined
@@ -153,14 +167,39 @@ export function createArtifactStore(context: PluginContext): ArtifactStore {
   const loadBinary = (artifactID: string, path: string): Promise<Uint8Array> =>
     context.client.experimental.artifacts.view(withLocation({ artifactID, path }))
 
-  const unsubscribe = context.data.on("artifact.updated", () => {
+  const invalidateAndRefresh = () => {
     cacheGeneration++
     inFlightContent.clear()
     const prev = contents()
     const kept = trackedArtifactID ? prev.get(trackedArtifactID) : undefined
     setContents(kept ? new Map([[trackedArtifactID!, kept]]) : new Map())
     void refresh({ reloadArtifactID: trackedArtifactID })
-  })
+  }
+
+  const pendingArtifactTools = new Set<string>()
+  const unsubscribes = [
+    context.data.on("artifact.updated", invalidateAndRefresh),
+    // Pure OpenCode currently publishes `artifact.updated` only on provider changes,
+    // not on `artifact_create`/`update`/`delete` mutations; track those tool calls directly.
+    context.data.on("session.tool.input.started", (event) => {
+      const data = extractToolEventData(event)
+      if (!data?.id || !data.name || !ARTIFACT_MUTATION_TOOL_RE.test(data.name)) return
+      pendingArtifactTools.add(data.id)
+      if (pendingArtifactTools.size > MAX_PENDING_ARTIFACT_TOOLS) {
+        const oldest = pendingArtifactTools.values().next().value
+        if (oldest !== undefined) pendingArtifactTools.delete(oldest)
+      }
+    }),
+    context.data.on("session.tool.success", (event) => {
+      const id = extractToolEventData(event)?.id
+      if (!id || !pendingArtifactTools.delete(id)) return
+      invalidateAndRefresh()
+    }),
+    context.data.on("session.tool.failed", (event) => {
+      const id = extractToolEventData(event)?.id
+      if (id) pendingArtifactTools.delete(id)
+    }),
+  ]
 
   return {
     scope,
@@ -183,7 +222,8 @@ export function createArtifactStore(context: PluginContext): ArtifactStore {
       trackedArtifactID = artifactID
     },
     dispose() {
-      unsubscribe()
+      pendingArtifactTools.clear()
+      for (const unsubscribe of unsubscribes) unsubscribe()
     },
   }
 }
