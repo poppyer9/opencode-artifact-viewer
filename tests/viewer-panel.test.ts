@@ -5,8 +5,11 @@ import path from "node:path"
 import { TextAttributes } from "@opentui/core"
 import { testRender } from "@opentui/solid"
 import plugin from "../src/plugin.tsx"
+import pkg from "../package.json"
 import type { ArtifactInfo } from "../src/types.ts"
 import { createFakeContext } from "./helpers/fake-context.ts"
+
+const expectedVersion = `v${pkg.version}`
 
 const testXdgDataHome = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-artifacts-xdg-"))
 if (!process.env.XDG_DATA_HOME) {
@@ -580,7 +583,7 @@ describe("Viewer Panel (session.panel)", () => {
     expect(footer).toContain("o plannotator")
     expect(footer).toContain("...")
     expect(footer).toContain("Esc/q")
-    expect(footer).not.toContain("v0.1.0")
+    expect(footer).not.toContain(expectedVersion)
 
     await view.dispose()
     await cleanup?.()
@@ -609,13 +612,13 @@ describe("Viewer Panel (session.panel)", () => {
       }
     }
 
-    // 110 cols: 93 (hints) + 6 (v0.1.0) + 6 (padding/gap) = 105 <= 110 -> shows full version & two-tone bold keys
+    // 110 cols: 93 (hints) + 6 (v0.1.x) + 6 (padding/gap) = 105 <= 110 -> shows full version & two-tone bold keys
     const wide = await renderFooterAtWidth(110)
-    expect(wide.footerLine).toContain("v0.1.0")
+    expect(wide.footerLine).toContain(expectedVersion)
     expect(wide.footerLine).toContain("c comment")
     expect(wide.footerLine).toContain("o plannotator")
     expect(wide.footerLine).toContain("Esc/q close")
-    const versionSpan = wide.spans.find((s) => s.text.includes("v0.1.0"))
+    const versionSpan = wide.spans.find((s) => s.text.includes(expectedVersion))
     const closeKeySpan = wide.spans.find((s) => s.text.includes("Esc/q"))
     const closeLabelSpan = wide.spans.find((s) => s.text.includes("close"))
     expect(versionSpan?.attributes ?? 0).toBe(0)
@@ -624,13 +627,13 @@ describe("Viewer Panel (session.panel)", () => {
 
     // 100 cols: 93 + 6 + 6 = 105 > 100 -> hides version cleanly instead of clipping it
     const squeezed = await renderFooterAtWidth(100)
-    expect(squeezed.footerLine).not.toContain("v0.1.0")
+    expect(squeezed.footerLine).not.toContain(expectedVersion)
     expect(squeezed.footerLine).toContain("o plannotator")
     expect(squeezed.footerLine).toContain("Esc/q close")
 
     // 97 cols: 93 (hints) + 4 (padding) = 97 -> gap drops to 0 when left text is empty so hints don't truncate
     const exactFit = await renderFooterAtWidth(97)
-    expect(exactFit.footerLine).not.toContain("v0.1.0")
+    expect(exactFit.footerLine).not.toContain(expectedVersion)
     expect(exactFit.footerLine).not.toContain("...")
     expect(exactFit.footerLine).toContain("o plannotator")
     expect(exactFit.footerLine).toContain("Esc/q close")

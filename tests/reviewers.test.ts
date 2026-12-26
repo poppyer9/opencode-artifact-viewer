@@ -4,6 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import { testRender } from "@opentui/solid"
 import plugin from "../src/plugin.tsx"
+import pkg from "../package.json"
 import {
   createPlannotatorDetector,
   detectPlannotator,
@@ -852,8 +853,9 @@ describe("ViewerPanel external reviewer wiring (Plugin.Context seam)", () => {
     const view = await mountViewerHost(fake, { width: 110, height: 20 })
     const openCmd = fake.getCommands().find((c) => c.id === "artifacts.open")!
     await openCmd.run("")
+    const expectedVersion = `v${pkg.version}`
     const idleFrame = await waitForRendered(view, (f) => f.includes("Architecture Plan"))
-    expect(idleFrame.trimEnd().split("\n").at(-1)).toContain("v0.1.0")
+    expect(idleFrame.trimEnd().split("\n").at(-1)).toContain(expectedVersion)
 
     await fake.triggerKey("o")
     await started
@@ -861,14 +863,14 @@ describe("ViewerPanel external reviewer wiring (Plugin.Context seam)", () => {
     const startingFrame = await waitForRendered(view, (f) => f.includes("Starting plannotator…"))
     const startingFooter = startingFrame.trimEnd().split("\n").at(-1)!
     expect(startingFooter).toContain("Starting plannotator…")
-    expect(startingFooter).not.toContain("v0.1.0")
+    expect(startingFooter).not.toContain(expectedVersion)
     expect(startingFooter).toContain("o plannotator")
 
     emitStderrLine?.("  Plannotator session ready: http://127.0.0.1:51234")
     const readyFrame = await waitForRendered(view, (f) => f.includes("Plannotator ready · http://127.0.0.1:51234"))
     const readyFooter = readyFrame.trimEnd().split("\n").at(-1)!
     expect(readyFooter).toContain("Plannotator ready · http://127.0.0.1:51234")
-    expect(readyFooter).not.toContain("v0.1.0")
+    expect(readyFooter).not.toContain(expectedVersion)
     expect(readyFooter).toContain("o plannotator")
 
     // Closing and reopening panel while plannotator is running preserves the live status
@@ -881,7 +883,7 @@ describe("ViewerPanel external reviewer wiring (Plugin.Context seam)", () => {
     resolveRun({ exitCode: 0, stdout: JSON.stringify({ decision: "approved" }), stderr: "" })
     const doneFrame = await waitForRendered(view, (f) => !f.includes("Plannotator ready"))
     const doneFooter = doneFrame.trimEnd().split("\n").at(-1)!
-    expect(doneFooter).toContain("v0.1.0")
+    expect(doneFooter).toContain(expectedVersion)
     expect(doneFooter).toContain("Esc/q close")
 
     await view.dispose()
