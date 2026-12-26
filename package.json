@@ -1,6 +1,6 @@
 {
   "name": "opencode-artifact-viewer",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "OpenCode v2 TUI artifact browsing and review plugin consuming /api/experimental/artifacts.",
   "type": "module",
   "license": "MIT",
