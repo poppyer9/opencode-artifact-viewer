@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
- * Render realistic TUI screenshots of `opencode-artifact-viewer` (Viewer Panel and
- * Artifact Sidebar) from the real Solid/OpenTUI components into PNGs for README.
+ * Render realistic TUI screenshots of `opencode-artifact-viewer` (Viewer Panel,
+ * Review File, and Artifact Sidebar) from the real Solid/OpenTUI components into PNGs for README.
  *
  *   bun run screenshot
  *   bun --conditions=browser --preload @opentui/solid/preload scripts/render-screenshot.ts
@@ -21,9 +21,10 @@ import { createFakeContext } from "../tests/helpers/fake-context.ts"
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const DEFAULT_VIEWER_OUT = join(ROOT, "docs", "assets", "viewer-panel.png")
+const DEFAULT_REVIEW_OUT = join(ROOT, "docs", "assets", "review-file.png")
 const DEFAULT_SIDEBAR_OUT = join(ROOT, "docs", "assets", "artifact-sidebar.png")
 
-type ViewTarget = "viewer" | "sidebar" | "both"
+type ViewTarget = "viewer" | "review" | "sidebar" | "all"
 
 interface ScreenshotArgs {
   readonly view: ViewTarget
@@ -34,14 +35,14 @@ interface ScreenshotArgs {
 }
 
 const USAGE =
-  "usage: bun run screenshot [-- --view viewer|sidebar|both] [-o path] [--html-only dir] [--browser cmd]\n" +
-  "  --view        which view to capture (default: both)\n" +
-  "  -o, --output  output PNG path (only with --view viewer or --view sidebar)\n" +
+  "usage: bun run screenshot [-- --view viewer|review|sidebar|all] [-o path] [--html-only dir] [--browser cmd]\n" +
+  "  --view        which view to capture (default: all)\n" +
+  "  -o, --output  output PNG path (only with a single --view)\n" +
   "  --html-only   write demo HTML files to dir and skip headless browser capture\n" +
   "  --browser     Chromium/Chrome binary (auto-detects google-chrome-stable, chromium)"
 
 function parseArgs(argv: string[]): ScreenshotArgs {
-  let view: ViewTarget = "both"
+  let view: ViewTarget = "all"
   let output: string | undefined
   let htmlOnly: string | undefined
   let browser: string | undefined
@@ -53,8 +54,8 @@ function parseArgs(argv: string[]): ScreenshotArgs {
       help = true
     } else if (arg === "--view") {
       const next = argv[++i]
-      if (next !== "viewer" && next !== "sidebar" && next !== "both") {
-        throw new Error("--view must be viewer, sidebar, or both")
+      if (next !== "viewer" && next !== "review" && next !== "sidebar" && next !== "all") {
+        throw new Error("--view must be viewer, review, sidebar, or all")
       }
       view = next
     } else if (arg === "-o" || arg === "--output") {
@@ -74,8 +75,8 @@ function parseArgs(argv: string[]): ScreenshotArgs {
     }
   }
 
-  if (output && view === "both") {
-    throw new Error("-o/--output requires --view viewer or --view sidebar")
+  if (output && view === "all") {
+    throw new Error("-o/--output requires --view viewer, review, or sidebar")
   }
   return { view, output, htmlOnly, browser, help }
 }
@@ -243,30 +244,50 @@ function createDemoSetup() {
   }
 
   const fake = createFakeContext({
+    directory: "/repo",
     sessionID: "ses_demo",
     artifacts: [plan, report, notes],
+    files: {
+      "docs/SPEC.md": [
+        "# Workspace File Review",
+        "",
+        "Review any Markdown doc, spec, ADR, or chapter without leaving your",
+        "OpenCode session. Type `/review @` to trigger the fuzzy file finder.",
+        "",
+        "## Review Flow",
+        "",
+        "- Select text and press `c` to attach a line-anchored comment",
+        "- Add rate limits per workspace before opening the endpoint to teams",
+        "- Press `C` to inspect or remove queued comments",
+        "- Press `S` to send all feedback straight back to the active session",
+        "",
+        "```bash",
+        "/review @docs/SPEC.md",
+        "```",
+        "",
+        "Or run `/review` with no arguments to pick from a Markdown-first list.",
+      ].join("\n"),
+    },
     contents: {
       art_plan: {
         info: plan,
         files: {
           "plan.md": [
-            "# OpenCode Artifacts — Viewer Architecture",
+            "# opencode-artifact-viewer — Viewer Panel",
             "",
-            "Session deliverables are fetched via `/api/experimental/artifacts`",
-            "and updated live over `artifact.updated` SSE events.",
+            "Browse session deliverables side-by-side and review any file inline.",
             "",
             "| Surface | Shortcut | Purpose |",
             "| --- | --- | --- |",
             "| **Artifact Sidebar** | click row | Auto-hiding right sidebar tree |",
-            "| **Viewer Panel** | `/artifact` | Fullscreen Viewer + Tree surface |",
-            "| **Plannotator** | `o` | Line-level review routed back to session |",
+            "| **Viewer Panel** | `/artifact` | Fullscreen artifact reader + tree |",
+            "| **File Review** | `/review` | Review any workspace file inline |",
+            "| **Quick Comment** | `c` / `C` / `S` | Queue & send inline feedback |",
+            "| **Plannotator** | `o` | External Mermaid / line review |",
             "",
             "```ts",
             'export const PLUGIN_ID = "opencode-artifact-viewer"',
             "```",
-            "",
-            "- Press `f` to toggle distraction-free full width",
-            "- Press `a` to switch between **Current Session** and **All Project Artifacts**",
           ].join("\n"),
         },
       },
@@ -340,12 +361,70 @@ async function captureViewerHtml(): Promise<string> {
     const frame = await waitForStableFrame(
       view,
       (f) =>
-        f.includes("Viewer Architecture") &&
+        f.includes("opencode-artifact-viewer — Viewer Panel") &&
+        f.includes("Browse session deliverables") &&
         f.includes("Latency Benchmark Report") &&
         f.includes("index.html") &&
+        f.includes("c comment") &&
         f.includes("o plannotator"),
     )
-    return frameToHtml(frame, "opencode — /artifact (Viewer Panel)")
+    return frameToHtml(frame, "opencode — /artifact")
+  } finally {
+    await view.dispose()
+    cleanup?.()
+  }
+}
+
+async function captureReviewHtml(): Promise<string> {
+  const fake = createDemoSetup()
+  const cleanup = await plugin.setup(fake.context, {
+    which: (cmd) => (cmd === "plannotator" ? "/usr/local/bin/plannotator" : null),
+  })
+  const appSlot = fake.slots.get("app")?.[0]
+  const panelSlot = fake.slots.get("session.panel")?.[0]
+  if (!appSlot || !panelSlot) throw new Error("Expected app and session.panel slots")
+
+  const view = await testRender(
+    () => [
+      appSlot({}) as never,
+      (() => {
+        const panel = fake.panelInput()
+        return (panel ? panelSlot!(panel) : null) as never
+      }) as never,
+    ],
+    { width: 118, height: 32 },
+  )
+
+  try {
+    const reviewCmd = fake.getCommands().find((c) => c.id === "artifacts.review")
+    if (!reviewCmd) throw new Error("Expected artifacts.review command")
+    await reviewCmd.run("@docs/SPEC.md")
+
+    const initial = await waitForStableFrame(
+      view,
+      (f) => f.includes("Workspace File Review") && f.includes("rate limits per workspace") && f.includes("[File]"),
+    )
+    const plain = initial.lines.map((line) => line.spans.map((span) => span.text).join(""))
+    const targetRow = plain.findIndex((line) => line.includes("rate limits per workspace"))
+    if (targetRow >= 0) {
+      const startX = plain[targetRow]!.indexOf("rate limits per workspace")
+      const endX = startX + "rate limits per workspace".length - 1
+      await view.mockMouse.drag(startX, targetRow, endX, targetRow)
+      await view.renderOnce()
+    }
+
+    await fake.triggerKey("c")
+    await waitForStableFrame(view, (f) => f.includes('On: "rate limits per workspace"'))
+    await view.mockInput.typeText("Clarify burst vs sustained quota")
+    await view.mockInput.pressEnter()
+
+    await fake.triggerKey("c")
+    await view.mockInput.typeText("Add a retry-after example")
+    const frame = await waitForStableFrame(
+      view,
+      (f) => f.includes("1 comment") && f.includes("General comment on docs/SPEC.md") && f.includes("retry-after"),
+    )
+    return frameToHtml(frame, "opencode — /review @docs/SPEC.md")
   } finally {
     await view.dispose()
     cleanup?.()
@@ -431,7 +510,7 @@ export async function main(argv: string[]): Promise<void> {
       heightPx: number
     }> = []
 
-    if (args.view === "viewer" || args.view === "both") {
+    if (args.view === "viewer" || args.view === "all") {
       targets.push({
         name: "viewer-panel",
         html: await captureViewerHtml(),
@@ -440,7 +519,16 @@ export async function main(argv: string[]): Promise<void> {
         heightPx: 920,
       })
     }
-    if (args.view === "sidebar" || args.view === "both") {
+    if (args.view === "review" || args.view === "all") {
+      targets.push({
+        name: "review-file",
+        html: await captureReviewHtml(),
+        outPath: args.output ?? DEFAULT_REVIEW_OUT,
+        widthPx: 1400,
+        heightPx: 920,
+      })
+    }
+    if (args.view === "sidebar" || args.view === "all") {
       targets.push({
         name: "artifact-sidebar",
         html: await captureSidebarHtml(),

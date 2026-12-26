@@ -87,3 +87,16 @@ Any server or ACP bridge implementing the `/api/experimental/artifacts` endpoint
 - Split-mode `[ Chat | Viewer ]` layout inside `session.panel`.
 - Multi-file folder review (`Shift+O`) in `plannotator` (deferred past v1).
 - Creating, editing, or deleting artifacts (`POST`/`PATCH`/`DELETE /api/experimental/artifacts`) from the TUI plugin.
+
+---
+
+## Development & Release Notes
+
+- **Native OpenCode setup:** `experimental.artifacts` is off by default in release builds; enable it in `~/.config/opencode/opencode.jsonc` (`"experimental": { "artifacts": true }`) or launch with `OPENCODE_FLAGS=artifacts`.
+- **OpenTUI compatibility:** OpenCode v2 (`>= 2.2.4`) bundles OpenTUI `>= 0.6.6`. `scripts/build-tui.ts` keeps `solid-js` and `@opentui/solid` external (`packages: "external"`).
+- **Local checkout install:** `bun install && bun run build`, then add the checkout path to `plugins` in `cli.json`.
+- **Commands:**
+  - `bun run check` — run `bun test --conditions=browser tests/` and `tsc --noEmit`
+  - `bun run build` — build `dist/tui.js` + `dist/build-info.json`
+  - `bun run screenshot` — regenerate `docs/assets/{viewer-panel,review-file,artifact-sidebar}.png` from live OpenTUI frames
+- **Dev versioning:** `dist/build-info.json` and `PLUGIN_VERSION` are stamped as `<version>-<YYYYMMDD>.<sha>` (for example, `0.1.1-20261226.<sha>`), resolving to `<version>` on exact `v<version>` release tags.

@@ -3,43 +3,36 @@
 [![npm version](https://img.shields.io/npm/v/opencode-artifact-viewer)](https://www.npmjs.com/package/opencode-artifact-viewer)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-OpenCode v2 **TUI plugin** for browsing, reading, and reviewing session deliverables published over `/api/experimental/artifacts` and workspace files fetched over `/api/fs/*`.
+Read session artifacts and review any workspace file directly inside OpenCode TUI — with inline comments sent straight back to your agent.
 
-- **Auto-hiding Artifact Sidebar** in OpenCode's right sidebar (`sidebar.content`) — stays invisible when a session has zero artifacts
-- **Fullscreen Viewer Panel** (`[ Viewer | Tree ]`) with formatted Markdown, syntax-highlighted code/JSON with line numbers, HTML preview banner, and binary metadata cards
-- **Workspace File Review (`/review`)**: browse and review arbitrary workspace files (`.md` docs, specs, ADRs, chapters) via `@file`, `file://` URIs, Markdown links, plain paths, fuzzy queries, or an empty-arg fuzzy picker
-- **Quick Inline Comments (`c` / `C` / `S`)**: quote-anchored or general comments queued per artifact/file and batch-sent to the active session or clipboard
-- **Live SSE updates** on `artifact.updated` and subagent-to-root session resolution
-- **External Reviewers**: one-key handoff to [`plannotator`](https://github.com/backnotprop/plannotator) (`o`), `$EDITOR` (`e`), or browser (`b`), routing **Review Feedback** straight back to your active session
-- **Protocol-only & remote-safe**: consumes OpenCode's `/api/experimental/artifacts` and `/api/fs/*` HTTP + SSE contracts with zero direct filesystem reads ([ADR 0001](docs/adr/0001-experimental-artifacts-protocol-only.md))
+- **Two simple commands**: `/artifact` for session deliverables, `/review` for any project file
+- **Auto-hiding sidebar** that stays out of the way when a session has no artifacts
+- **Clean fullscreen reader** for Markdown, code, JSON, HTML, and binary files
+- **Inline review workflow**: quote lines with `c`, review queued notes with `C`, batch-send with `S` — or hand off to [`plannotator`](https://github.com/backnotprop/plannotator) (`o`), `$EDITOR` (`e`), or your browser (`b`)
 
-![Viewer Panel](docs/assets/viewer-panel.png)
+## What You Get
 
-### Artifact Sidebar
+### `/artifact` — Browse Session Deliverables
+
+Run `/artifact` (or click an item in the sidebar) to open plans, reports, HTML bundles, and notes from the current session or across the whole project.
+
+![/artifact Viewer Panel](docs/assets/viewer-panel.png)
+
+When artifacts exist in your session, a compact tree appears in the right sidebar automatically:
 
 ![Artifact Sidebar](docs/assets/artifact-sidebar.png)
 
-## Requirements
+### `/review` — Review Any Workspace File
 
-- **OpenCode v2** (`>= 2.2.4`) with bundled **OpenTUI `>= 0.6.6`**
-- An OpenCode server or ACP bridge implementing `/api/experimental/artifacts` (`list`, `get`, `view`)
-  - **Native (pure) OpenCode**: `experimental.artifacts` is off by default in release builds. Enable it in `~/.config/opencode/opencode.json` (or `opencode.jsonc`) so OpenCode serves `/api/experimental/artifacts` and registers the `artifact_create` / `artifact_read` / `artifact_update` / `artifact_delete` agent tools:
-    ```jsonc
-    // ~/.config/opencode/opencode.jsonc
-    {
-      "experimental": {
-        "artifacts": true
-      }
-    }
-    ```
-    (Alternatively, launch OpenCode with `OPENCODE_FLAGS=artifacts`.)
-- Optional: [`plannotator`](https://github.com/backnotprop/plannotator) on `PATH` for interactive line-level Markdown/Mermaid review (`o`)
+Run `/review` to pick a file from a Markdown-first list, or type `/review @` to use OpenCode's fuzzy file finder. Select text, add inline comments, and send everything back to your agent in one shot — even in a session with zero artifacts.
 
-## Installation
+![/review Workspace File Review](docs/assets/review-file.png)
 
-### npm
+Supported `/review` targets: `@file` mentions, `file://` URIs, Markdown links, plain paths (with optional `:line` or `#Lline` ranges), and fuzzy search keywords.
 
-Add `"opencode-artifact-viewer"` to `plugins` in your OpenCode v2 `cli.json` (or `opencode.json`):
+## Install
+
+Add `"opencode-artifact-viewer"` to `plugins` in your OpenCode v2 `cli.json` (or `opencode.json`), then restart OpenCode:
 
 ```jsonc
 // ~/.config/opencode/cli.json
@@ -50,43 +43,40 @@ Add `"opencode-artifact-viewer"` to `plugins` in your OpenCode v2 `cli.json` (or
 }
 ```
 
-Restart OpenCode after installing or changing options.
+### Requirements
 
-### Local Checkout
+- **OpenCode v2** (`>= 2.2.4`)
+- For `/artifact` on native OpenCode, enable `"experimental": { "artifacts": true }` in `~/.config/opencode/opencode.jsonc`
+- Optional: [`plannotator`](https://github.com/backnotprop/plannotator) on `PATH` for interactive browser-based Markdown/Mermaid review (`o`)
 
-Clone, install dependencies, build `dist/tui.js`, and point `plugins` at the local directory in your OpenCode v2 `cli.json` (or `opencode.json`):
+## Quick Keys
 
-```bash
-git clone https://github.com/poppyer9/opencode-artifact-viewer.git
-cd opencode-artifact-viewer
-bun install
-bun run build
-```
-
-```jsonc
-// ~/.config/opencode/cli.json
-{
-  "plugins": [
-    "/path/to/opencode-artifact-viewer"
-  ]
-}
-```
-
-Restart OpenCode after building or changing options.
+| Key | Action |
+| --- | --- |
+| `Tab` | Switch between reader and tree |
+| `j` / `k`, `Down` / `Up` | Scroll reader or move in tree |
+| `Enter` / `Space` | Expand multi-file artifact or open selected entry |
+| `c` | Add inline comment (on selected text or general) |
+| `C` | View or delete queued comments |
+| `S` | Send queued comments to your agent and close |
+| `f` | Toggle full-width reading mode |
+| `a` | Switch between current session and all project artifacts |
+| `m` | Toggle formatted Markdown vs. raw source with line numbers |
+| `o` / `e` / `b` | Open in `plannotator`, `$EDITOR`, or browser (`b` for artifacts only) |
+| `r` | Refresh current view |
+| `Esc` / `q` | Close (asks before leaving unsent comments) |
 
 ## Configuration
 
-Configure options directly on the plugin entry in `cli.json` (OpenCode v2 tuple syntax or plugin options object):
+All options are optional and live on the plugin entry in `cli.json`:
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `sidebar` | `boolean` | `true` | Mount the **Artifact Sidebar** in `sidebar.content`. |
-| `feedbackMode` | `"prompt" \| "clipboard"` | `"prompt"` | Send `plannotator` **Review Feedback** as a session prompt or copy to clipboard. |
-| `plannotator` | `string \| false` | `"plannotator"` | Executable name/path for `plannotator`, or `false` to disable integration. |
-| `slash` | `string` | `"artifact"` | Slash command name for artifacts (leading `/` stripped). |
-| `reviewSlash` | `string \| false` | `"review"` | Slash command name for workspace file review (leading `/` stripped), or `false` to disable. |
-
-Example:
+| `sidebar` | `boolean` | `true` | Show the auto-hiding artifact sidebar. |
+| `feedbackMode` | `"prompt" \| "clipboard"` | `"prompt"` | Send review feedback to the session or copy to clipboard. |
+| `plannotator` | `string \| false` | `"plannotator"` | Command/path for `plannotator`, or `false` to disable. |
+| `slash` | `string` | `"artifact"` | Rename the `/artifact` command. |
+| `reviewSlash` | `string \| false` | `"review"` | Rename the `/review` command, or `false` to disable. |
 
 ```jsonc
 // ~/.config/opencode/cli.json
@@ -95,7 +85,6 @@ Example:
     [
       "opencode-artifact-viewer",
       {
-        "sidebar": true,
         "feedbackMode": "prompt",
         "plannotator": "plannotator",
         "slash": "artifact",
@@ -106,57 +95,13 @@ Example:
 }
 ```
 
-## Usage
+Both commands also appear in the command palette (`Open artifact viewer`, `Review workspace file`) with no default global shortcut so you can bind your own keys in `cli.json`.
 
-### Slash Commands & Sidebar
+## Technical Docs
 
-- Click any **Artifact** or **Artifact Entry** in the **Artifact Sidebar** to open the fullscreen **Viewer Panel**.
-- Run `/artifact` to open the most recently updated **Artifact** in the current session (or toggle the panel closed if already open).
-- Run `/artifact <query>` to jump to the best-matching **Artifact** (exact > prefix > substring on title, entry path, or filename).
-- Run `/review` with no arguments to open OpenCode's native fuzzy file picker (`.md` / `.mdx` / `.markdown` files prioritized).
-- Run `/review [target]` to open a workspace file directly inside the **Viewer Panel** (works even when the session has zero artifacts). Supported target formats:
-  - `@file` mentions (e.g., `/review @docs/SPEC.md` or `/review @docs/SPEC.md#L10-L20`) — typing `/review @` triggers OpenCode's native fuzzy file finder without expanding file content into the LLM prompt
-  - `file://` URIs (including `file://localhost/...`, percent-encoding, and `#L...` fragments)
-  - Markdown links (e.g., `[SPEC](docs/SPEC.md)` or `[SPEC](file:///path/to/SPEC.md#L5)`)
-  - Plain paths with optional quotes, backticks, angle brackets, leading `./`, or `:line` / `#Lline` suffixes
-  - Bare fuzzy queries (e.g., `/review spec`) — opens immediately on a unique match or opens the fuzzy picker on multiple matches
-- Both commands are available from the command palette (`Open artifact viewer`, `Review workspace file`) with `bind: false` so you can bind your own shortcuts in `cli.json` without overriding built-in keys.
-
-### Viewer Panel Keybindings
-
-| Key | Action |
-| --- | --- |
-| `Tab` | Switch focus between viewer pane and right-hand tree |
-| `j` / `k`, `Down` / `Up` | Scroll viewer content or move cursor in tree |
-| `Enter` / `Space` | Expand/collapse multi-file artifact or select entry in tree |
-| `c` | Add inline comment (anchored to selected text + resolved line range, or general) |
-| `C` (`Shift+C`) | Inspect or delete queued comments for the active artifact or file |
-| `S` (`Shift+S`) | Batch-send queued comments as **Review Feedback** and close **Viewer Panel** |
-| `f` | Toggle right-hand artifact tree (full-width distraction-free view) |
-| `a` | Toggle **Session Scope** (`Current Session` ↔ `All Project Artifacts`) |
-| `m` | Toggle formatted Markdown vs. raw source with line numbers |
-| `o` | Open active text/Markdown entry or workspace file in `plannotator` |
-| `e` | Open temporary copy of active text/Markdown entry or workspace file in `$VISUAL` / `$EDITOR` |
-| `b` | Open active **Artifact** URL in default browser (hidden for workspace files) |
-| `r` | Refresh artifact list/content, or re-fetch the active workspace file |
-| `Esc` / `q` | Close **Viewer Panel** (prompts to send if unsent comments exist) |
-
-## Architecture & Docs
-
-- [SPEC.md](SPEC.md) — design spec, user stories, and testing seams
-- [GLOSSARY.md](GLOSSARY.md) — canonical domain terminology
-- [docs/adr/0001-experimental-artifacts-protocol-only.md](docs/adr/0001-experimental-artifacts-protocol-only.md) — protocol-only boundary ADR
-
-## Development
-
-```bash
-bun install
-bun run check        # Run test suite + TypeScript typecheck
-bun run build        # Build dist/tui.js + dist/build-info.json
-bun run screenshot   # Render docs/assets/*.png screenshots from OpenTUI frames
-```
-
-Dev builds stamp `dist/build-info.json` and `PLUGIN_VERSION` using `<version>-<YYYYMMDD>.<sha>` (for example, `0.1.0-20261219.<sha>`), and resolve to `<version>` when built on an exact `v<version>` release tag.
+- [SPEC.md](SPEC.md) — architecture, protocol contract, testing seams, and development commands
+- [GLOSSARY.md](GLOSSARY.md) — domain terminology
+- [docs/adr/0001-experimental-artifacts-protocol-only.md](docs/adr/0001-experimental-artifacts-protocol-only.md) — protocol-only design decision
 
 ## License
 
