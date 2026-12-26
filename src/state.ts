@@ -28,15 +28,15 @@ export function extractReturnRoute(data: Record<string, unknown> | undefined): R
   return { type: "home" }
 }
 
-function toReturnRoute(route: Route | undefined): Route {
-  if (!route || route.type === "home") return { type: "home" }
-  if (route.type === "session") return { type: "session", sessionID: route.sessionID }
-  return {
-    type: "plugin",
-    id: route.id,
-    name: route.name,
-    ...(route.data ? { data: { ...route.data } } : {}),
+/** Resolve the active session ID for the current route without leaking a stale session on non-session routes. */
+export function resolveRouteSessionID(route: Route | undefined, fallbackSessionID: string): string {
+  if (!route) return fallbackSessionID
+  if (route.type === "session") return route.sessionID
+  if (isOwnPluginRoute(route)) {
+    const back = extractReturnRoute(route.type === "plugin" ? route.data : undefined)
+    return back.type === "session" ? back.sessionID : ""
   }
+  return ""
 }
 
 export interface ArtifactSelection {
@@ -96,7 +96,7 @@ export function createArtifactSelection(context: PluginContext, store: ArtifactS
     router.navigate({
       type: "plugin",
       name: ARTIFACTS_PANEL_NAME,
-      data: { returnRoute: toReturnRoute(current) },
+      data: { returnRoute: extractReturnRoute({ returnRoute: current }) },
     })
     return true
   }

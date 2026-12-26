@@ -6,7 +6,7 @@ import {
   readWorkspaceFile,
 } from "./file-target.ts"
 import type { ArtifactSelection } from "./state.ts"
-import { ARTIFACTS_PANEL_NAME, isOwnPluginRoute } from "./state.ts"
+import { ARTIFACTS_PANEL_NAME, isOwnPluginRoute, resolveRouteSessionID } from "./state.ts"
 import type { ArtifactStore } from "./store.ts"
 import { findArtifact } from "./tree.ts"
 import type { ArtifactsPluginOptions, FileSystemEntry, KeymapCommand, PluginContext } from "./types.ts"
@@ -93,7 +93,7 @@ export function ArtifactCommands(props: {
         async run(input?: string) {
           const query = input?.trim() ?? ""
           const route = props.context.ui.router?.current()
-          const sessionID = route?.type === "session" ? route.sessionID : props.store.activeSessionID()
+          const sessionID = resolveRouteSessionID(route, props.store.activeSessionID())
           const current = props.context.ui.panel.current()
 
           if (
@@ -106,10 +106,11 @@ export function ArtifactCommands(props: {
             return
           }
 
-          await props.store.refresh(sessionID ? { sessionID } : undefined)
+          await props.store.refresh({ sessionID })
 
           const list = props.store.artifacts()
           if (list.length === 0) {
+            if (!props.selection.openPanel()) return
             props.selection.clearSelection()
             if (query) {
               const emptyReason =
@@ -119,7 +120,6 @@ export function ArtifactCommands(props: {
                 variant: "info",
               })
             }
-            props.selection.openPanel()
             return
           }
 

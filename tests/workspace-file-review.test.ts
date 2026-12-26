@@ -449,4 +449,75 @@ describe("/review workspace file review", () => {
     await view.dispose()
     await cleanup?.()
   })
+
+  test("does not leak a previously active session when sending comments or opening /artifact on home, and preserves non-home returnRoute", async () => {
+    const prevArt = artifact({
+      id: "art_prev",
+      sessionID: "ses_prev",
+      title: "Prev Session Artifact",
+      entry: "prev.md",
+    })
+    const fake = createFakeContext({
+      directory: "/repo",
+      sessionID: "ses_prev",
+      artifacts: [prevArt],
+      contents: { art_prev: { info: prevArt, files: { "prev.md": "Stale session body" } } },
+      files: { "docs/HOME.md": "# Home Review\n\nNo session here.\n" },
+    })
+    const cleanup = await plugin.setup(fake.context)
+    const view = await mountViewerHost(fake)
+    const openCmd = fake.getCommands().find((c) => c.id === "artifacts.open")!
+    const reviewCmd = fake.getCommands().find((c) => c.id === "artifacts.review")!
+
+    // Visit a real session first so store.activeSessionID() is populated
+    await openCmd.run("")
+    await waitForRendered(view, (f) => f.includes("Stale session body"))
+    await fake.triggerKey("q")
+    await view.waitFor(() => fake.panelInput() === undefined)
+
+    // Move to home: /review must NOT send prompt feedback to ses_prev
+    fake.setRoute({ type: "home" })
+    await reviewCmd.run("docs/HOME.md")
+    await waitForRendered(view, (f) => f.includes("No session here."))
+    await fake.triggerKey("c")
+    await waitForRendered(view, (f) => f.includes("General comment on docs/HOME.md"))
+    await view.mockInput.typeText("Home feedback")
+    await view.mockInput.pressEnter()
+    await waitForRendered(view, (f) => f.includes("1 comment"))
+    await fake.triggerKey("shift+s")
+    expect(fake.prompts).toEqual([])
+    expect(fake.toasts.at(-1)).toEqual({
+      message: "No active session to receive review feedback",
+      variant: "error",
+    })
+    await fake.triggerKey("q")
+    await waitForRendered(view, (f) => f.includes("Send? [Y/n]"))
+    await fake.triggerKey("n")
+    await view.waitFor(() => fake.context.ui.router?.current().type === "home")
+
+    // On home, /artifact must NOT display ses_prev's artifacts
+    await openCmd.run("")
+    const homeArtFrame = await waitForRendered(view, (f) => f.includes("No artifacts"))
+    expect(homeArtFrame).not.toContain("Stale session body")
+    await fake.triggerKey("q")
+    await view.waitFor(() => fake.context.ui.router?.current().type === "home")
+
+    // Non-home plugin returnRoute is preserved across re-invocation and close
+    const otherRoute = { type: "plugin" as const, id: "opencode.stats", name: "stats", data: { tab: "usage" } }
+    fake.setRoute(otherRoute)
+    await reviewCmd.run("docs/HOME.md")
+    await waitForRendered(view, (f) => f.includes("No session here."))
+    await openCmd.run("missing")
+    expect(fake.context.ui.router?.current()).toEqual({
+      type: "plugin",
+      id: "opencode-artifact-viewer",
+      name: "artifacts",
+      data: { returnRoute: otherRoute },
+    })
+    await fake.triggerKey("q")
+    await view.waitFor(() => fake.context.ui.router?.current().type === "plugin" && (fake.context.ui.router?.current() as { id?: string }).id === "opencode.stats")
+
+    await view.dispose()
+    await cleanup?.()
+  })
 })

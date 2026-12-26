@@ -20,7 +20,12 @@ import {
   reviewWithPlannotator,
   type ReviewerDeps,
 } from "./reviewers.ts"
-import { createReviewerStatusTracker, type ArtifactSelection, type ReviewerStatusTracker } from "./state.ts"
+import {
+  createReviewerStatusTracker,
+  resolveRouteSessionID,
+  type ArtifactSelection,
+  type ReviewerStatusTracker,
+} from "./state.ts"
 import { PLUGIN_VERSION } from "./server.ts"
 import type { ArtifactStore } from "./store.ts"
 import { panelThemeColors } from "./theme.ts"
@@ -353,7 +358,9 @@ export function ViewerPanel(props: {
     }
     sendingComments = true
     const formatted = formatArtifactComments(art.title, art.entry, list, isFile() ? "file" : "artifact")
-    const sessionID = props.panel.sessionID || props.store.activeSessionID()
+    const sessionID =
+      props.panel.sessionID ||
+      resolveRouteSessionID(props.context.ui.router?.current(), props.store.activeSessionID())
     try {
       const delivered = await deliverReviewFeedback(
         {
@@ -425,7 +432,9 @@ export function ViewerPanel(props: {
     }
     const resolved = resolveTextEntry("Plannotator")
     if (!resolved) return
-    const sessionID = props.panel.sessionID || props.store.activeSessionID()
+    const sessionID =
+      props.panel.sessionID ||
+      resolveRouteSessionID(props.context.ui.router?.current(), props.store.activeSessionID())
     const statusKey = `plannotator:${resolved.artifact.id}:${resolved.entryPath}`
     void reviewWithPlannotator(
       {
