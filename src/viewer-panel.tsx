@@ -10,7 +10,7 @@ import {
   type CommentStore,
 } from "./comments.ts"
 import { classifyContent, ContentView, isMarkdownEntry } from "./content-view.tsx"
-import { decodeFileBytes } from "./file-target.ts"
+import { readWorkspaceFile } from "./file-target.ts"
 import { parseOptions } from "./options.ts"
 import {
   deliverReviewFeedback,
@@ -229,14 +229,9 @@ export function ViewerPanel(props: {
   const refreshActive = async () => {
     const file = activeFile()
     if (file) {
-      const fileApi = props.context.client.file
-      if (!fileApi) return
+      if (!props.context.client.file) return
       try {
-        const bytes = await fileApi.read({
-          path: file.path,
-          ...(props.context.location ? { location: props.context.location } : {}),
-        })
-        props.selection.setSelectedFile(decodeFileBytes(file.path, bytes))
+        props.selection.setSelectedFile(await readWorkspaceFile(props.context, file.path))
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
         props.context.ui.toast.show({ message: `Failed to refresh file: ${message}`, variant: "error" })

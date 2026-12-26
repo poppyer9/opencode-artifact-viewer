@@ -1,5 +1,5 @@
 import path from "node:path"
-import type { DialogSelectOption, FileSystemEntry, WorkspaceFileInfo } from "./types.ts"
+import type { DialogSelectOption, FileSystemEntry, PluginContext, WorkspaceFileInfo } from "./types.ts"
 
 export interface LineRange {
   readonly start: number
@@ -172,7 +172,7 @@ export function normalizeFileReviewTarget(raw: string, workspaceDir?: string): N
   }
 
   if (working.startsWith("@")) {
-    working = working.slice(1).trim()
+    working = stripOuterWrappers(working.slice(1))
     explicitPath = true
   }
   if (!working) return undefined
@@ -214,6 +214,16 @@ export function normalizeFileReviewTarget(raw: string, workspaceDir?: string): N
     kind: isPath ? "path" : "query",
     ...(lineRange ? { lineRange } : {}),
   }
+}
+
+/** Fetch and decode a Workspace File via OpenCode's protocol-only `client.file.read` API. */
+export async function readWorkspaceFile(context: PluginContext, filePath: string): Promise<WorkspaceFileInfo> {
+  const fileApi = context.client.file
+  if (!fileApi) throw new Error("Workspace file review requires OpenCode file API")
+  const bytes = await fileApi.read(
+    context.location ? { path: filePath, location: context.location } : { path: filePath },
+  )
+  return decodeFileBytes(filePath, bytes)
 }
 
 /** Decode raw bytes returned by `client.file.read` into a `WorkspaceFileInfo`. */

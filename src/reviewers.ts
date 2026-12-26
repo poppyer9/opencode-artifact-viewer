@@ -8,7 +8,7 @@ import {
   createRendererClipboardAdapter,
   type RendererClipboardBoundary,
 } from "@opentui/core"
-import type { ArtifactInfo, FeedbackMode, PluginClient, PluginContext, ToastOptions } from "./types.ts"
+import type { ArtifactInfo, FeedbackMode, PluginClient, PluginContext, ReviewTargetKind, ToastOptions } from "./types.ts"
 
 export interface CommandRunInput {
   readonly command: string
@@ -43,7 +43,7 @@ export interface PlannotatorReviewInput {
   readonly command: string
   readonly sessionID: string
   readonly feedbackMode: FeedbackMode
-  readonly targetKind?: "artifact" | "file"
+  readonly targetKind?: ReviewTargetKind
   readonly client: PluginClient
   readonly toast: { readonly show: (options: ToastOptions) => void }
   readonly renderer?: PluginContext["renderer"]
@@ -339,7 +339,7 @@ export function formatReviewFeedback(
   title: string,
   entryPath: string,
   feedback: string,
-  targetKind: "artifact" | "file" = "artifact",
+  targetKind: ReviewTargetKind = "artifact",
 ): string {
   if (targetKind === "file") {
     return `Review feedback for file "${entryPath}":\n\n${feedback}`

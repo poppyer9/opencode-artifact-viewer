@@ -5,7 +5,7 @@ import { useRenderer } from "@opentui/solid"
 import { createMemo, Match, onCleanup, Show, Switch } from "solid-js"
 import { createPluginSyntaxStyle, panelThemeColors } from "./theme.ts"
 import { providerLabel } from "./tree.ts"
-import type { ArtifactContent, ArtifactInfo, PluginContext, SessionScope } from "./types.ts"
+import type { ArtifactContent, ArtifactInfo, PluginContext, ReviewTargetKind, SessionScope } from "./types.ts"
 
 const MARKDOWN_EXTENSIONS = new Set([".md", ".mdx", ".markdown"])
 const HTML_EXTENSIONS = new Set([".html", ".htm"])
@@ -237,7 +237,7 @@ export function ContentView(props: {
   readonly artifact: ArtifactInfo | undefined
   readonly entryPath: string | undefined
   readonly content: ArtifactContent | undefined
-  readonly documentKind?: "artifact" | "file"
+  readonly documentKind?: ReviewTargetKind
   readonly scope: SessionScope
   readonly loading: boolean
   readonly error?: string

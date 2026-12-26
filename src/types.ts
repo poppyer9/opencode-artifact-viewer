@@ -34,6 +34,8 @@ export interface FileSystemEntry {
   readonly type: "file" | "directory"
 }
 
+export type ReviewTargetKind = "artifact" | "file"
+
 export interface WorkspaceFileInfo {
   readonly id: string
   readonly path: string

@@ -1,9 +1,9 @@
 import path from "node:path"
 import {
   buildFilePickerOptions,
-  decodeFileBytes,
   filterFilePickerOptions,
   normalizeFileReviewTarget,
+  readWorkspaceFile,
 } from "./file-target.ts"
 import type { ArtifactSelection } from "./state.ts"
 import { ARTIFACTS_PANEL_NAME } from "./state.ts"
@@ -12,9 +12,19 @@ import { findArtifact } from "./tree.ts"
 import type { ArtifactsPluginOptions, FileSystemEntry, KeymapCommand, PluginContext } from "./types.ts"
 
 const FILE_FIND_LIMIT = 20
+const EMPTY_PICKER_LIMIT = 100
+const NOT_FOUND_ERROR_RE = /\b404\b|not found|enoent/i
 
 function withLocation<T extends Record<string, unknown>>(context: PluginContext, params: T) {
   return context.location ? { ...params, location: context.location } : params
+}
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
+
+function showError(context: PluginContext, prefix: string, err: unknown): void {
+  context.ui.toast.show({ message: `${prefix}: ${errorMessage(err)}`, variant: "error" })
 }
 
 async function openWorkspaceFile(
@@ -22,10 +32,7 @@ async function openWorkspaceFile(
   selection: ArtifactSelection,
   filePath: string,
 ): Promise<boolean> {
-  const fileApi = context.client.file
-  if (!fileApi) return false
-  const bytes = await fileApi.read(withLocation(context, { path: filePath }))
-  return selection.openFile(decodeFileBytes(filePath, bytes))
+  return selection.openFile(await readWorkspaceFile(context, filePath))
 }
 
 function findUniqueExactMatch(entries: readonly FileSystemEntry[], target: string): string | undefined {
@@ -64,8 +71,7 @@ async function pickWorkspaceFile(
   try {
     await openWorkspaceFile(context, selection, chosen)
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
-    context.ui.toast.show({ message: `Failed to open "${chosen}": ${message}`, variant: "error" })
+    showError(context, `Failed to open "${chosen}"`, err)
   }
 }
 
@@ -160,29 +166,30 @@ export function ArtifactCommands(props: {
             let candidates: readonly FileSystemEntry[]
             try {
               const first = await fileApi.find(
-                withLocation(props.context, { query: "", type: "file" as const, limit: FILE_FIND_LIMIT }),
+                withLocation(props.context, { query: "", type: "file" as const, limit: EMPTY_PICKER_LIMIT }),
               )
               candidates = first.data
               if (candidates.length === 0) {
                 const fallback = await fileApi.find(
-                  withLocation(props.context, { query: ".", type: "file" as const, limit: FILE_FIND_LIMIT }),
+                  withLocation(props.context, { query: ".", type: "file" as const, limit: EMPTY_PICKER_LIMIT }),
                 )
                 candidates = fallback.data
               }
             } catch (err) {
-              const message = err instanceof Error ? err.message : String(err)
-              props.context.ui.toast.show({ message: `Failed to list workspace files: ${message}`, variant: "error" })
+              showError(props.context, "Failed to list workspace files", err)
               return
             }
             await pickWorkspaceFile(props.context, props.selection, candidates, reviewSlash)
             return
           }
 
+          let readError: unknown
           if (normalized.kind === "path") {
             try {
               await openWorkspaceFile(props.context, props.selection, normalized.target)
               return
-            } catch {
+            } catch (err) {
+              readError = err
               // Fall back to fuzzy search on read miss (e.g. partial path or typo).
             }
           }
@@ -198,12 +205,15 @@ export function ArtifactCommands(props: {
             )
             matches = found.data.filter((entry) => entry.type === "file")
           } catch (err) {
-            const message = err instanceof Error ? err.message : String(err)
-            props.context.ui.toast.show({ message: `Failed to search workspace files: ${message}`, variant: "error" })
+            showError(props.context, "Failed to search workspace files", err)
             return
           }
 
           if (matches.length === 0) {
+            if (readError !== undefined && !NOT_FOUND_ERROR_RE.test(errorMessage(readError))) {
+              showError(props.context, `Failed to open "${normalized.target}"`, readError)
+              return
+            }
             props.context.ui.toast.show({
               message: `No workspace file matching "${normalized.target}"`,
               variant: "info",
@@ -216,8 +226,7 @@ export function ArtifactCommands(props: {
             try {
               await openWorkspaceFile(props.context, props.selection, single)
             } catch (err) {
-              const message = err instanceof Error ? err.message : String(err)
-              props.context.ui.toast.show({ message: `Failed to open "${single}": ${message}`, variant: "error" })
+              showError(props.context, `Failed to open "${single}"`, err)
             }
             return
           }

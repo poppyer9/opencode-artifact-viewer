@@ -32,6 +32,11 @@ describe("normalizeFileReviewTarget", () => {
       kind: "path",
       lineRange: { start: 10, end: 20 },
     })
+    expect(normalizeFileReviewTarget('@"docs/my file.md"', ws)).toEqual({
+      raw: '@"docs/my file.md"',
+      target: "docs/my file.md",
+      kind: "path",
+    })
   })
 
   test("normalizes file:// URIs, localhost, percent-encoding, and relativizes inside workspaceDir", () => {

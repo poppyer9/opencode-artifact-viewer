@@ -21,21 +21,19 @@ function parsePlannotator(value: unknown): string | false {
   return DEFAULT_OPTIONS.plannotator
 }
 
+function normalizeSlashName(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined
+  const stripped = value.trim().replace(/^\/+/, "")
+  return stripped.length > 0 ? stripped : undefined
+}
+
 function parseSlash(value: unknown): string {
-  if (typeof value === "string") {
-    const stripped = value.trim().replace(/^\/+/, "")
-    if (stripped.length > 0) return stripped
-  }
-  return DEFAULT_OPTIONS.slash
+  return normalizeSlashName(value) ?? DEFAULT_OPTIONS.slash
 }
 
 function parseReviewSlash(value: unknown): string | false {
   if (value === false) return false
-  if (typeof value === "string") {
-    const stripped = value.trim().replace(/^\/+/, "")
-    if (stripped.length > 0) return stripped
-  }
-  return DEFAULT_OPTIONS.reviewSlash
+  return normalizeSlashName(value) ?? DEFAULT_OPTIONS.reviewSlash
 }
 
 /** Parse plugin options from `cli.json` with safe defaults for invalid fields. */

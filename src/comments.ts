@@ -1,5 +1,6 @@
 import { createSignal } from "solid-js"
 import { formatReviewFeedback } from "./reviewers.ts"
+import type { ReviewTargetKind } from "./types.ts"
 
 export interface ArtifactComment {
   readonly id: string
@@ -99,7 +100,7 @@ export function formatArtifactComments(
   title: string,
   primaryEntryPath: string,
   comments: readonly ArtifactComment[],
-  targetKind: "artifact" | "file" = "artifact",
+  targetKind: ReviewTargetKind = "artifact",
 ): string {
   const count = comments.length
   const subject = targetKind === "file" ? "file" : "artifact"

@@ -336,4 +336,26 @@ describe("/review workspace file review", () => {
     await view.dispose()
     await cleanup?.()
   })
+
+  test("surfaces non-404 file.read errors instead of masking them as not-found", async () => {
+    const fake = createFakeContext({
+      directory: "/repo",
+      sessionID: "ses_root",
+      files: {},
+    })
+    ;(fake.context.client.file as { read: NonNullable<typeof fake.context.client.file>["read"] }).read = async () => {
+      throw new Error("503 Service Unavailable")
+    }
+    const cleanup = await plugin.setup(fake.context)
+    const view = await mountViewerHost(fake)
+    const reviewCmd = fake.getCommands().find((c) => c.id === "artifacts.review")!
+
+    await reviewCmd.run("docs/SPEC.md")
+    expect(fake.toasts).toEqual([
+      { message: 'Failed to open "docs/SPEC.md": 503 Service Unavailable', variant: "error" },
+    ])
+
+    await view.dispose()
+    await cleanup?.()
+  })
 })
