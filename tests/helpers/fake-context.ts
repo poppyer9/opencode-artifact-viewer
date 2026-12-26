@@ -2,6 +2,8 @@ import { createSignal, getOwner, onCleanup } from "solid-js"
 import type {
   ArtifactContent,
   ArtifactInfo,
+  DialogSelectOptions,
+  FileSystemEntry,
   KeymapCommand,
   KeymapLayer,
   PanelInput,
@@ -20,6 +22,11 @@ export interface FakeContextOptions {
   readonly artifacts?: ArtifactInfo[]
   readonly contents?: Record<string, ArtifactContent>
   readonly binaryViews?: Record<string, Uint8Array>
+  readonly files?: Record<string, string | Uint8Array>
+  readonly fileFind?: (query: string, limit?: number) => readonly FileSystemEntry[]
+  readonly disableFileApi?: boolean
+  readonly dialogSelect?: <Value>(options: DialogSelectOptions<Value>) => Promise<Value | undefined>
+  readonly disableDialogSelect?: boolean
   readonly baseUrl?: string
   readonly panelWidth?: number
 }
@@ -34,12 +41,16 @@ export interface FakeContextHandle {
     list: Array<{ sessionID?: string; provider?: string } | undefined>
     get: string[]
     view: Array<{ artifactID: string; path: string }>
+    fileRead: string[]
+    fileFind: Array<{ query: string; type?: "file" | "directory"; limit?: number }>
+    dialogSelect: Array<DialogSelectOptions<unknown>>
     suspend: number
     resume: number
   }
   setArtifacts(next: ArtifactInfo[]): void
   setContent(artifactID: string, content: ArtifactContent): void
   setBinaryView(artifactID: string, path: string, bytes: Uint8Array): void
+  setFile(path: string, content: string | Uint8Array): void
   setSessionRoot(childID: string, rootID: string): void
   setActiveSession(sessionID: string): void
   setRoute(route: Route): void
@@ -106,6 +117,9 @@ export function createFakeContext(init: FakeContextOptions = {}): FakeContextHan
   let artifacts = [...(init.artifacts ?? [])]
   const contents = new Map<string, ArtifactContent>(Object.entries(init.contents ?? {}))
   const binaryViews = new Map<string, Uint8Array>(Object.entries(init.binaryViews ?? {}))
+  const files = new Map<string, Uint8Array>(
+    Object.entries(init.files ?? {}).map(([k, v]) => [k, typeof v === "string" ? new TextEncoder().encode(v) : v]),
+  )
   const sessionRoots = new Map<string, string>(Object.entries(init.sessionRoots ?? {}))
   const listeners = new Map<string, Set<(event: unknown) => void>>()
   const slots = new Map<string, Array<(input: unknown) => unknown>>()
@@ -116,6 +130,9 @@ export function createFakeContext(init: FakeContextOptions = {}): FakeContextHan
     list: [],
     get: [],
     view: [],
+    fileRead: [],
+    fileFind: [],
+    dialogSelect: [],
     suspend: 0,
     resume: 0,
   }
@@ -174,6 +191,33 @@ export function createFakeContext(init: FakeContextOptions = {}): FakeContextHan
           },
         },
       },
+      ...(init.disableFileApi
+        ? {}
+        : {
+            file: {
+              async read(input) {
+                calls.fileRead.push(input.path)
+                const found = files.get(input.path)
+                if (!found) throw new Error(`File not found: ${input.path}`)
+                return found
+              },
+              async find(input) {
+                calls.fileFind.push({ query: input.query, type: input.type, limit: input.limit })
+                if (init.fileFind) return { data: init.fileFind(input.query, input.limit) }
+                const q = input.query.trim().toLowerCase()
+                const entries: FileSystemEntry[] = []
+                for (const key of files.keys()) {
+                  if (!q || key.toLowerCase().includes(q)) {
+                    entries.push({ path: key, type: "file" })
+                  }
+                }
+                return { data: input.limit ? entries.slice(0, input.limit) : entries }
+              },
+              async list() {
+                return { data: [...files.keys()].map((p) => ({ path: p, type: "file" as const })) }
+              },
+            },
+          }),
       session: {
         async prompt(input) {
           prompts.push(input)
@@ -238,6 +282,15 @@ export function createFakeContext(init: FakeContextOptions = {}): FakeContextHan
       },
       dialog: {
         clear() {},
+        ...(init.disableDialogSelect
+          ? {}
+          : {
+              async select<Value>(options: DialogSelectOptions<Value>) {
+                calls.dialogSelect.push(options as DialogSelectOptions<unknown>)
+                if (init.dialogSelect) return init.dialogSelect(options)
+                return undefined
+              },
+            }),
       },
       router: {
         current() {
@@ -295,6 +348,9 @@ export function createFakeContext(init: FakeContextOptions = {}): FakeContextHan
     },
     setBinaryView(artifactID, path, bytes) {
       binaryViews.set(`${artifactID}:${path}`, bytes)
+    },
+    setFile(path, content) {
+      files.set(path, typeof content === "string" ? new TextEncoder().encode(content) : content)
     },
     setSessionRoot(childID, rootID) {
       sessionRoots.set(childID, rootID)

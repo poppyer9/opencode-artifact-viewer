@@ -10,6 +10,7 @@ import {
   type CommentStore,
 } from "./comments.ts"
 import { classifyContent, ContentView, isMarkdownEntry } from "./content-view.tsx"
+import { decodeFileBytes } from "./file-target.ts"
 import { parseOptions } from "./options.ts"
 import {
   deliverReviewFeedback,
@@ -79,7 +80,21 @@ export function ViewerPanel(props: {
     }
   })
 
-  const activeArtifact = createMemo(() => {
+  const activeFile = () => props.selection.selectedFile()
+  const isFile = () => activeFile() !== undefined
+
+  const activeArtifact = createMemo<ArtifactInfo | undefined>(() => {
+    const file = activeFile()
+    if (file) {
+      return {
+        id: file.id,
+        provider: "file",
+        title: file.path,
+        entry: file.path,
+        url: "",
+        time: { created: 0, updated: 0 },
+      }
+    }
     const list = props.store.artifacts()
     const id = props.selection.selectedArtifactId()
     return list.find((artifact) => artifact.id === id) ?? list[0]
@@ -87,7 +102,7 @@ export function ViewerPanel(props: {
 
   createEffect(() => {
     const art = activeArtifact()
-    if (!art) return
+    if (!art || isFile()) return
     props.store.setTrackedArtifactID(art.id)
     if (!props.store.getContent(art.id)) {
       void props.store.loadContent(art.id)
@@ -95,11 +110,21 @@ export function ViewerPanel(props: {
   })
 
   const activeContent = createMemo(() => {
+    const file = activeFile()
     const art = activeArtifact()
+    if (file && art) {
+      return {
+        info: art,
+        files: file.binary ? {} : { [file.path]: file.content },
+        ...(file.binary ? { omitted: { [file.path]: file.sizeBytes ?? 0 } } : {}),
+      }
+    }
     return art ? props.store.getContent(art.id) : undefined
   })
 
   const activeEntryPath = createMemo(() => {
+    const file = activeFile()
+    if (file) return file.path
     const art = activeArtifact()
     if (!art) return undefined
     const selected = props.selection.selectedEntryPath()
@@ -175,6 +200,7 @@ export function ViewerPanel(props: {
   }
 
   const syncSelectionAfterListChange = async () => {
+    if (isFile()) return
     const list = props.store.artifacts()
     if (list.length === 0) {
       setTreeCursor(undefined)
@@ -201,6 +227,22 @@ export function ViewerPanel(props: {
   }
 
   const refreshActive = async () => {
+    const file = activeFile()
+    if (file) {
+      const fileApi = props.context.client.file
+      if (!fileApi) return
+      try {
+        const bytes = await fileApi.read({
+          path: file.path,
+          ...(props.context.location ? { location: props.context.location } : {}),
+        })
+        props.selection.setSelectedFile(decodeFileBytes(file.path, bytes))
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err)
+        props.context.ui.toast.show({ message: `Failed to refresh file: ${message}`, variant: "error" })
+      }
+      return
+    }
     await props.store.refresh({ reloadArtifactID: activeArtifact()?.id })
     await syncSelectionAfterListChange()
   }
@@ -275,7 +317,10 @@ export function ViewerPanel(props: {
   const openCommentsList = () => {
     const list = activeComments()
     if (list.length === 0) {
-      props.context.ui.toast.show({ message: "No comments on this artifact", variant: "info" })
+      props.context.ui.toast.show({
+        message: isFile() ? "No comments on this file" : "No comments on this artifact",
+        variant: "info",
+      })
       return
     }
     setListCursor((cur) => Math.max(0, Math.min(cur, list.length - 1)))
@@ -312,7 +357,7 @@ export function ViewerPanel(props: {
       return false
     }
     sendingComments = true
-    const formatted = formatArtifactComments(art.title, art.entry, list)
+    const formatted = formatArtifactComments(art.title, art.entry, list, isFile() ? "file" : "artifact")
     const sessionID = props.panel.sessionID || props.store.activeSessionID()
     try {
       const delivered = await deliverReviewFeedback(
@@ -361,7 +406,9 @@ export function ViewerPanel(props: {
     const classified = classifyContent(entry, content)
     if (classified.kind === "binary") {
       props.context.ui.toast.show({
-        message: `${toolLabel} only supports text and Markdown Artifact Entries (press b for browser)`,
+        message: isFile()
+          ? `${toolLabel} only supports text and Markdown files`
+          : `${toolLabel} only supports text and Markdown Artifact Entries (press b for browser)`,
         variant: "info",
       })
       return undefined
@@ -393,6 +440,7 @@ export function ViewerPanel(props: {
         command: cmd,
         sessionID,
         feedbackMode: options().feedbackMode,
+        targetKind: isFile() ? "file" : "artifact",
         client: props.context.client,
         toast: props.context.ui.toast,
         renderer: props.context.renderer,
@@ -404,6 +452,7 @@ export function ViewerPanel(props: {
   }
 
   const launchBrowser = () => {
+    if (isFile()) return
     const art = activeArtifact()
     if (!art) return
     void openInBrowser(
@@ -438,9 +487,9 @@ export function ViewerPanel(props: {
   const hintItems = createMemo((): FooterHint[] => {
     const items: FooterHint[] = [{ key: "c", label: "comment" }]
     if (plannotatorCommand()) items.push({ key: "o", label: "plannotator" })
+    items.push({ key: "e", label: "editor" })
+    if (!isFile()) items.push({ key: "b", label: "browser" })
     items.push(
-      { key: "e", label: "editor" },
-      { key: "b", label: "browser" },
       { key: "f", label: "tree" },
       { key: "a", label: "scope" },
     )
@@ -551,7 +600,7 @@ export function ViewerPanel(props: {
             if (!treeVisible()) return
             setFocusPane((pane) => {
               const next = pane === "viewer" ? "tree" : "viewer"
-              if (next === "tree" && !treeCursor() && activeArtifact()) {
+              if (next === "tree" && !treeCursor() && !isFile() && activeArtifact()) {
                 setTreeCursor({ artifactId: activeArtifact()!.id })
               }
               return next
@@ -711,9 +760,10 @@ export function ViewerPanel(props: {
           artifact={activeArtifact()}
           entryPath={activeEntryPath()}
           content={activeContent()}
+          documentKind={isFile() ? "file" : "artifact"}
           scope={props.store.scope()}
-          loading={props.store.loading()}
-          error={props.store.error()}
+          loading={isFile() ? false : props.store.loading()}
+          error={isFile() ? undefined : props.store.error()}
           rawMarkdown={rawMarkdown()}
           onScrollRef={(scroll) => {
             contentScroll = scroll
@@ -727,9 +777,9 @@ export function ViewerPanel(props: {
             scope={props.store.scope()}
             width={treeWidth()}
             focused={isTreeFocused()}
-            selectedArtifactId={activeArtifact()?.id}
-            selectedEntryPath={activeEntryPath()}
-            cursor={treeCursor() ?? (activeArtifact() ? { artifactId: activeArtifact()!.id } : undefined)}
+            selectedArtifactId={isFile() ? undefined : activeArtifact()?.id}
+            selectedEntryPath={isFile() ? undefined : activeEntryPath()}
+            cursor={treeCursor() ?? (!isFile() && activeArtifact() ? { artifactId: activeArtifact()!.id } : undefined)}
             collapsedArtifacts={collapsedArtifacts()}
             onSetScope={(next) => void setScope(next)}
             onSelectArtifact={(art: ArtifactInfo, entryPath?: string) => {

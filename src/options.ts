@@ -5,6 +5,7 @@ const DEFAULT_OPTIONS: ArtifactsPluginOptions = {
   feedbackMode: "prompt",
   plannotator: "plannotator",
   slash: "artifact",
+  reviewSlash: "review",
 }
 
 function parseFeedbackMode(value: unknown): FeedbackMode {
@@ -28,6 +29,15 @@ function parseSlash(value: unknown): string {
   return DEFAULT_OPTIONS.slash
 }
 
+function parseReviewSlash(value: unknown): string | false {
+  if (value === false) return false
+  if (typeof value === "string") {
+    const stripped = value.trim().replace(/^\/+/, "")
+    if (stripped.length > 0) return stripped
+  }
+  return DEFAULT_OPTIONS.reviewSlash
+}
+
 /** Parse plugin options from `cli.json` with safe defaults for invalid fields. */
 export function parseOptions(raw: unknown): ArtifactsPluginOptions {
   if (!raw || typeof raw !== "object") return { ...DEFAULT_OPTIONS }
@@ -37,5 +47,6 @@ export function parseOptions(raw: unknown): ArtifactsPluginOptions {
     feedbackMode: parseFeedbackMode(obj.feedbackMode),
     plannotator: parsePlannotator(obj.plannotator),
     slash: parseSlash(obj.slash),
+    reviewSlash: parseReviewSlash(obj.reviewSlash),
   }
 }

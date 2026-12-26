@@ -43,6 +43,7 @@ export interface PlannotatorReviewInput {
   readonly command: string
   readonly sessionID: string
   readonly feedbackMode: FeedbackMode
+  readonly targetKind?: "artifact" | "file"
   readonly client: PluginClient
   readonly toast: { readonly show: (options: ToastOptions) => void }
   readonly renderer?: PluginContext["renderer"]
@@ -334,7 +335,15 @@ export interface FeedbackDeliveryInput {
   readonly renderer?: PluginContext["renderer"]
 }
 
-export function formatReviewFeedback(title: string, entryPath: string, feedback: string): string {
+export function formatReviewFeedback(
+  title: string,
+  entryPath: string,
+  feedback: string,
+  targetKind: "artifact" | "file" = "artifact",
+): string {
+  if (targetKind === "file") {
+    return `Review feedback for file "${entryPath}":\n\n${feedback}`
+  }
   return `Review feedback for artifact "${title}" (${entryPath}):\n\n${feedback}`
 }
 
@@ -438,7 +447,7 @@ export async function reviewWithPlannotator(input: PlannotatorReviewInput, deps:
       const rawFeedback = typeof parsed.feedback === "string" ? parsed.feedback.trim() : ""
       const feedback = parsed.nothingToSend === true ? "" : rawFeedback
       if (feedback) {
-        const formatted = formatReviewFeedback(input.artifact.title, input.entryPath, feedback)
+        const formatted = formatReviewFeedback(input.artifact.title, input.entryPath, feedback, input.targetKind)
         await deliverReviewFeedback(
           {
             formatted,

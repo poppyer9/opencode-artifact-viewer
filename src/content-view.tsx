@@ -237,6 +237,7 @@ export function ContentView(props: {
   readonly artifact: ArtifactInfo | undefined
   readonly entryPath: string | undefined
   readonly content: ArtifactContent | undefined
+  readonly documentKind?: "artifact" | "file"
   readonly scope: SessionScope
   readonly loading: boolean
   readonly error?: string
@@ -318,6 +319,7 @@ export function ContentView(props: {
                     {(info) => {
                       const art = props.artifact!
                       const entry = props.entryPath ?? art.entry
+                      const isWorkspaceFile = props.documentKind === "file"
                       return (
                         <box
                           flexDirection="column"
@@ -335,16 +337,25 @@ export function ContentView(props: {
                           </text>
                           <box flexDirection="column">
                             <text fg={colors().textMuted}>{`MIME:     ${info().mimeType}`}</text>
-                            <text fg={colors().textMuted}>{`Provider: ${providerLabel(art.provider)} (${art.provider})`}</text>
-                            <text fg={colors().textMuted}>{`Updated:  ${formatUpdatedTime(art.time.updated)}`}</text>
+                            <Show
+                              when={!isWorkspaceFile}
+                              fallback={<text fg={colors().textMuted}>Source:   Workspace file</text>}
+                            >
+                              <text fg={colors().textMuted}>{`Provider: ${providerLabel(art.provider)} (${art.provider})`}</text>
+                              <text fg={colors().textMuted}>{`Updated:  ${formatUpdatedTime(art.time.updated)}`}</text>
+                            </Show>
                             <Show when={info().sizeBytes !== undefined}>
                               <text fg={colors().textMuted}>{`Size:     ${info().sizeBytes} bytes`}</text>
                             </Show>
-                            <text fg={colors().textMuted}>{`URL:      ${art.url}`}</text>
+                            <Show when={!isWorkspaceFile && art.url}>
+                              <text fg={colors().textMuted}>{`URL:      ${art.url}`}</text>
+                            </Show>
                           </box>
-                          <text fg={colors().accent} attributes={TextAttributes.BOLD}>
-                            Press b to open in browser
-                          </text>
+                          <Show when={!isWorkspaceFile}>
+                            <text fg={colors().accent} attributes={TextAttributes.BOLD}>
+                              Press b to open in browser
+                            </text>
+                          </Show>
                         </box>
                       )
                     }}
@@ -359,7 +370,9 @@ export function ContentView(props: {
                         paddingRight={1}
                       >
                         <text fg={colors().warning} attributes={TextAttributes.BOLD}>
-                          HTML artifact — press b to open in browser
+                          {props.documentKind === "file"
+                            ? "HTML file — press e to open in $EDITOR"
+                            : "HTML artifact — press b to open in browser"}
                         </text>
                       </box>
                       <GutteredCode

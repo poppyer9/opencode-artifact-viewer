@@ -1,6 +1,6 @@
 # Spec: `opencode-artifact-viewer` — Generic OpenCode v2 TUI Artifact Viewer
 
-**Status:** Implemented (v0.1.0)
+**Status:** Implemented (v0.1.1+)
 **Glossary:** [GLOSSARY.md](GLOSSARY.md)
 **ADRs:** [0001-experimental-artifacts-protocol-only.md](docs/adr/0001-experimental-artifacts-protocol-only.md)
 
@@ -17,9 +17,9 @@ When using OpenCode TUI with an ACP bridge or any OpenCode server that publishes
 `opencode-artifact-viewer` is a standalone, generic OpenCode v2 TUI plugin that consumes OpenCode's official `/api/experimental/artifacts` endpoints and `artifact.updated` SSE events with **zero changes to `opencode`**:
 
 - A compact, auto-hiding **Artifact Sidebar** tree in OpenCode's right sidebar while chatting (`[ Chat | Sidebar ]`).
-- A fullscreen **Viewer Panel** (`[ Viewer (left) | Tree (right) ]`) opened by clicking any sidebar item or running `/artifact [name]`, with `f` toggling a distraction-free full-width viewer (no tree), `a` toggling **Session Scope**, and `o` / `b` / `e` invoking **External Reviewers** (`plannotator`, browser, `$EDITOR`) that route **Review Feedback** back to the active session.
+- A fullscreen **Viewer Panel** (`[ Viewer (left) | Tree (right) ]`) opened by clicking any sidebar item, running `/artifact [name]`, or running `/review [target]` for any **Workspace File** via `/api/fs/{find,read}`. Supports `f` zen toggle, `a` **Session Scope** toggle, inline quick comments (`c` / `C` / `S`), and `o` / `b` / `e` **External Reviewers** (`plannotator`, browser, `$EDITOR`) that route **Review Feedback** back to the active session.
 
-Any server or ACP bridge implementing the `/api/experimental/artifacts` endpoints (`providers`, `list`, `get`, `view`) and `artifact.updated` SSE events works out of the box.
+Any server or ACP bridge implementing the `/api/experimental/artifacts` endpoints (`providers`, `list`, `get`, `view`) and `artifact.updated` SSE events works out of the box, and `/review` works against any OpenCode server exposing `/api/fs/{find,read}`.
 
 ---
 
@@ -49,7 +49,8 @@ Any server or ACP bridge implementing the `/api/experimental/artifacts` endpoint
 22. As an OpenCode TUI user, I want to press `e` to open a temporary copy of the active **Artifact Entry** in `$EDITOR`, so that I can use my preferred editor/pager when desired.
 23. As an OpenCode TUI user, I want both the **Artifact Sidebar** and **Viewer Panel** to refresh automatically when `artifact.updated` SSE events arrive, so that newly generated or edited **Artifacts** appear immediately.
 24. As a remote OpenCode `--server` user, I want `opencode-artifact-viewer` (including `plannotator` and `$EDITOR` via fetched temp files) to work without reading any server-local filesystem paths, so that remote/SSH sessions behave identically to local ones.
-25. As an OpenCode TUI user, I want all plugin configuration to live in OpenCode v2's standard `cli.json` plugin `options` (`sidebar`, `feedbackMode`, `plannotator`, `slash`), so that there are no extra dotfiles to manage.
+25. As an OpenCode TUI user, I want all plugin configuration to live in OpenCode v2's standard `cli.json` plugin `options` (`sidebar`, `feedbackMode`, `plannotator`, `slash`, `reviewSlash`), so that there are no extra dotfiles to manage.
+26. As an OpenCode TUI user, I want to run `/review [target]` (supporting `@file`, `file://` URIs, Markdown links, plain paths with line suffixes, fuzzy queries, and an empty-arg native `ui.dialog.select` fuzzy picker prioritizing `.md` files), so that I can read and leave quick comments (`c` / `C` / `S`) or run `plannotator`/`$EDITOR` on any **Workspace File** with `Review feedback for file "<relPath>":` headers — even when the session has zero **Artifacts**.
 
 ---
 
@@ -57,15 +58,16 @@ Any server or ACP bridge implementing the `/api/experimental/artifacts` endpoint
 
 1. **Protocol Contract (ADR 0001):**
    - `opencode-artifact-viewer` is a standalone, generic OpenCode v2 (`>=2.2.4`) TUI plugin using Bun, TypeScript, and Solid/OpenTUI.
-   - It communicates exclusively through OpenCode's `/api/experimental/artifacts` endpoints (`list`, `get`, `view`), OpenCode SSE events (`artifact.updated` plus `session.tool.{input.started,success,failed}` fallback for `artifact_create`/`update`/`delete` tool mutations), and `session.prompt` — zero coupling to server storage layout.
+   - It communicates exclusively through OpenCode's `/api/experimental/artifacts` endpoints (`list`, `get`, `view`), `/api/fs/*` endpoints (`find`, `read`), OpenCode SSE events (`artifact.updated` plus `session.tool.{input.started,success,failed}` fallback for `artifact_create`/`update`/`delete` tool mutations), and `session.prompt` — zero coupling to server storage layout.
 
 2. **Plugin Architecture (`opencode-artifact-viewer`):**
    - **Data & Store module (`src/store.ts`, `src/tree.ts`):** Wraps `experimental.artifacts.list`, `get`, and `view`; maintains per-session reactive cache invalidated by `artifact.updated` SSE and completed `artifact_create`/`update`/`delete` tool SSE events; resolves child sessions to root session via `data.session.root(sessionID)`; builds the grouped tree (`Artifact Group` → `Artifact` → `Artifact Entry` for multi-file artifacts) sorted newest-updated first.
-   - **Options module (`src/options.ts`):** Reads `context.options` with defaults: `sidebar: true`, `feedbackMode: "prompt"`, `plannotator: "plannotator"` (or `false`), `slash: "artifact"`.
+   - **Options module (`src/options.ts`):** Reads `context.options` with defaults: `sidebar: true`, `feedbackMode: "prompt"`, `plannotator: "plannotator"` (or `false`), `slash: "artifact"`, `reviewSlash: "review"` (or `false`).
+   - **File target module (`src/file-target.ts`):** Pure normalization for `/review [target]` inputs (quotes/backticks/angle brackets, Markdown links, `@` mentions, `file://` URIs with percent-decoding, line/range suffixes, workspace relativization), binary-aware UTF-8 decoding, and Markdown-first picker option sorting/fuzzy filtering.
    - **Sidebar module (`src/sidebar.tsx`):** Renders a compact, foldable **Artifact Sidebar** tree in `sidebar.content` with an inline `Session / All` header toggle when `sidebar !== false` and count > 0 in the active **Session Scope**; clicking any row sets the selected artifact/entry and opens the fullscreen **Viewer Panel**.
-   - **Command module (`src/commands.ts`):** Registers a single slash command (default `/artifact`, `arguments: true`, no alias) + command palette entry with `bind: false`. Empty args select the latest artifact; non-empty args match title or entry path.
-   - **Viewer Panel module (`src/viewer-panel.tsx`, `src/content-view.tsx`, `src/tree-view.tsx`):** Opens with `presentation: "fullscreen"`. Default layout is `[ Viewer (left) | Tree (right) ]` with an inline `Session / All` header toggle on the right-hand tree and `[provider]` in the top-right bar; `f` toggles full-width viewer (no tree); `a` toggles **Session Scope**; `m` toggles raw Markdown; `o` / `b` / `e` invoke **External Reviewers**; `r` refreshes; `Esc` / `q` closes the panel.
-   - **External Reviewer module (`src/reviewers.ts`):** Auto-detects `plannotator` on `PATH`; exports the selected **Artifact Entry** into a scoped temp directory preserving filename, spawns `plannotator annotate <tmpFile> --gate --json`, parses JSON output (`nothingToSend` / `approved` vs annotations/feedback), cleans up temp directory in `finally`, and delivers **Review Feedback** via `session.prompt` or clipboard.
+   - **Command module (`src/commands.ts`):** Registers `/artifact [name]` (`artifacts.open`) and `/review [target]` (`artifacts.review`, disabled when `reviewSlash: false`), both with `arguments: true`, `palette: true`, and `bind: false`.
+   - **Viewer Panel module (`src/viewer-panel.tsx`, `src/content-view.tsx`, `src/tree-view.tsx`):** Opens with `presentation: "fullscreen"`. Default layout is `[ Viewer (left) | Tree (right) ]` with an inline `Session / All` header toggle on the right-hand tree and `[provider]` (or `[File]`) in the top-right bar; `f` toggles full-width viewer (no tree); `a` toggles **Session Scope**; `m` toggles raw Markdown; `c` / `C` / `S` manage inline comments (keyed by artifact ID or `file:<relPath>`); `o` / `b` / `e` invoke **External Reviewers** (`b` hidden/disabled for **Workspace Files**); `r` refreshes active content or re-fetches the **Workspace File**; `Esc` / `q` closes the panel.
+   - **External Reviewer module (`src/reviewers.ts`):** Auto-detects `plannotator` on `PATH`; exports the selected **Artifact Entry** or **Workspace File** into a scoped temp directory preserving filename, spawns `plannotator annotate <tmpFile> --gate --json`, parses JSON output (`nothingToSend` / `approved` vs annotations/feedback), cleans up temp directory in `finally`, and delivers **Review Feedback** via `session.prompt` or clipboard.
 
 ---
 
@@ -81,7 +83,7 @@ Any server or ACP bridge implementing the `/api/experimental/artifacts` endpoint
 ## Out of Scope
 
 - OpenCode v1 compatibility shims.
-- Local workspace file browsing outside `/api/experimental/artifacts`.
+- Local workspace file reads bypassing `/api/fs/*` (direct `node:fs` access to workspace paths).
 - Split-mode `[ Chat | Viewer ]` layout inside `session.panel`.
 - Multi-file folder review (`Shift+O`) in `plannotator` (deferred past v1).
 - Creating, editing, or deleting artifacts (`POST`/`PATCH`/`DELETE /api/experimental/artifacts`) from the TUI plugin.

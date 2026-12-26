@@ -94,15 +94,17 @@ function formatBlockquote(text: string): string {
     .join("\n")
 }
 
-/** Format an Artifact's queued inline comments into Plannotator-style Review Feedback Markdown. */
+/** Format an Artifact or Workspace File's queued inline comments into Plannotator-style Review Feedback Markdown. */
 export function formatArtifactComments(
   title: string,
   primaryEntryPath: string,
   comments: readonly ArtifactComment[],
+  targetKind: "artifact" | "file" = "artifact",
 ): string {
   const count = comments.length
+  const subject = targetKind === "file" ? "file" : "artifact"
   const bodyLines: string[] = [
-    `I've reviewed this artifact and have ${count} piece${count === 1 ? "" : "s"} of feedback:`,
+    `I've reviewed this ${subject} and have ${count} piece${count === 1 ? "" : "s"} of feedback:`,
   ]
 
   for (let i = 0; i < comments.length; i++) {
@@ -122,7 +124,7 @@ export function formatArtifactComments(
     bodyLines.push("", parts.join(" "), formatBlockquote(item.text))
   }
 
-  return formatReviewFeedback(title, primaryEntryPath, bodyLines.join("\n"))
+  return formatReviewFeedback(title, primaryEntryPath, bodyLines.join("\n"), targetKind)
 }
 
 /** Reactive per-artifact comment queue shared between Viewer Panel opens. */

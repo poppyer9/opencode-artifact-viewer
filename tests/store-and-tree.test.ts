@@ -25,6 +25,7 @@ describe("parseOptions", () => {
       feedbackMode: "prompt",
       plannotator: "plannotator",
       slash: "artifact",
+      reviewSlash: "review",
     })
 
     expect(
@@ -33,12 +34,14 @@ describe("parseOptions", () => {
         feedbackMode: "email",
         plannotator: 123,
         slash: "   ",
+        reviewSlash: "   ",
       }),
     ).toEqual({
       sidebar: true,
       feedbackMode: "prompt",
       plannotator: "plannotator",
       slash: "artifact",
+      reviewSlash: "review",
     })
   })
 
@@ -49,15 +52,18 @@ describe("parseOptions", () => {
         feedbackMode: "clipboard",
         plannotator: "/usr/local/bin/plannotator",
         slash: "/art",
+        reviewSlash: "/inspect",
       }),
     ).toEqual({
       sidebar: false,
       feedbackMode: "clipboard",
       plannotator: "/usr/local/bin/plannotator",
       slash: "art",
+      reviewSlash: "inspect",
     })
 
     expect(parseOptions({ plannotator: false }).plannotator).toBe(false)
+    expect(parseOptions({ reviewSlash: false }).reviewSlash).toBe(false)
   })
 })
 

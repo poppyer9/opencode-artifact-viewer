@@ -23,17 +23,19 @@ async function mountAppSlot(fake: ReturnType<typeof createFakeContext>) {
 }
 
 describe("/artifact slash command & palette", () => {
-  test("registers single command with bind:false, palette:true, arguments:true, custom slash, and no aliases", async () => {
+  test("registers single artifact command (plus review) with bind:false, palette:true, arguments:true, custom slash, and no aliases", async () => {
     const fake = createFakeContext({ options: { slash: "deliverable", sidebar: false } })
     const cleanup = await plugin.setup(fake.context)
     const app = await mountAppSlot(fake)
 
     const cmds = fake.getCommands()
-    expect(cmds).toHaveLength(1)
-    expect(cmds[0]!.id).toBe("artifacts.open")
+    expect(cmds.map((c) => c.id)).toEqual(["artifacts.open", "artifacts.review"])
     expect(cmds[0]!.palette).toBe(true)
     expect(cmds[0]!.bind).toBe(false)
     expect(cmds[0]!.slash).toEqual({ name: "deliverable", arguments: true })
+    expect(cmds[1]!.palette).toBe(true)
+    expect(cmds[1]!.bind).toBe(false)
+    expect(cmds[1]!.slash).toEqual({ name: "review", arguments: true })
 
     await app.dispose()
     await cleanup?.()

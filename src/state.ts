@@ -1,30 +1,36 @@
 import { createSignal } from "solid-js"
 import type { ArtifactStore } from "./store.ts"
-import type { ArtifactInfo, PluginContext } from "./types.ts"
+import type { ArtifactInfo, PluginContext, WorkspaceFileInfo } from "./types.ts"
 
 export const ARTIFACTS_PANEL_NAME = "artifacts"
 
 export interface ArtifactSelection {
   readonly selectedArtifactId: () => string | undefined
   readonly selectedEntryPath: () => string | undefined
+  readonly selectedFile: () => WorkspaceFileInfo | undefined
   clearSelection(): void
   selectArtifact(artifact: ArtifactInfo, entryPath?: string): Promise<void>
+  setSelectedFile(file: WorkspaceFileInfo | undefined): void
   openPanel(): boolean
   openArtifact(artifact: ArtifactInfo, entryPath?: string): Promise<boolean>
+  openFile(file: WorkspaceFileInfo): boolean
 }
 
-/** Shared Artifact/Entry selection and fullscreen Viewer Panel launcher. */
+/** Shared Artifact/Entry and Workspace File selection and fullscreen Viewer Panel launcher. */
 export function createArtifactSelection(context: PluginContext, store: ArtifactStore): ArtifactSelection {
   const [selectedArtifactId, setSelectedArtifactId] = createSignal<string | undefined>(undefined)
   const [selectedEntryPath, setSelectedEntryPath] = createSignal<string | undefined>(undefined)
+  const [selectedFile, setSelectedFile] = createSignal<WorkspaceFileInfo | undefined>(undefined)
 
   const clearSelection = () => {
     setSelectedArtifactId(undefined)
     setSelectedEntryPath(undefined)
+    setSelectedFile(undefined)
     store.setTrackedArtifactID(undefined)
   }
 
   const applySelection = (artifact: ArtifactInfo, entryPath?: string) => {
+    setSelectedFile(undefined)
     setSelectedArtifactId(artifact.id)
     setSelectedEntryPath(entryPath ?? artifact.entry)
     store.setTrackedArtifactID(artifact.id)
@@ -47,13 +53,24 @@ export function createArtifactSelection(context: PluginContext, store: ArtifactS
     return opened
   }
 
+  const openFile = (file: WorkspaceFileInfo): boolean => {
+    setSelectedArtifactId(undefined)
+    setSelectedEntryPath(undefined)
+    store.setTrackedArtifactID(undefined)
+    setSelectedFile(file)
+    return openPanel()
+  }
+
   return {
     selectedArtifactId,
     selectedEntryPath,
+    selectedFile,
     clearSelection,
     selectArtifact,
+    setSelectedFile,
     openPanel,
     openArtifact,
+    openFile,
   }
 }
 

@@ -8,6 +8,10 @@ A TUI artifact browsing and review plugin for OpenCode v2 sessions.
 A durable deliverable (document, diagram, HTML page, or scratch file) published to a **Session** or **Project** and listed through OpenCode's artifacts API.
 _Avoid_: Output, attachment, file
 
+**Workspace File**:
+An arbitrary file inside the project workspace (such as a Markdown doc, spec, ADR, or chapter) opened for reading and review through OpenCode's `/api/fs/*` endpoints via `/review`.
+_Avoid_: Local path, disk file, artifact
+
 **Artifact Group**:
 A named collection of **Artifacts** sharing the same provider or category (for example, primary deliverables vs. scratch files), rendered as a collapsible branch in the artifact tree.
 _Avoid_: Folder, bucket, namespace

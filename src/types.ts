@@ -29,11 +29,46 @@ export type SessionScope = "current" | "all"
 
 export type FeedbackMode = "prompt" | "clipboard"
 
+export interface FileSystemEntry {
+  readonly path: string
+  readonly type: "file" | "directory"
+}
+
+export interface WorkspaceFileInfo {
+  readonly id: string
+  readonly path: string
+  readonly title: string
+  readonly content: string
+  readonly binary?: boolean
+  readonly sizeBytes?: number
+}
+
+export interface DialogSelectOption<Value> {
+  readonly title: string
+  readonly value: Value
+  readonly description?: string
+  readonly footer?: string
+  readonly category?: string
+  readonly disabled?: boolean
+}
+
+export interface DialogSelectOptions<Value> {
+  readonly title: string
+  readonly placeholder?: string
+  readonly options: readonly DialogSelectOption<Value>[]
+  readonly current?: Value
+  readonly search?: (
+    query: string,
+    options: readonly DialogSelectOption<Value>[],
+  ) => readonly DialogSelectOption<Value>[]
+}
+
 export interface ArtifactsPluginOptions {
   readonly sidebar: boolean
   readonly feedbackMode: FeedbackMode
   readonly plannotator: string | false
   readonly slash: string
+  readonly reviewSlash: string | false
 }
 
 export type ToastVariant = "info" | "success" | "warning" | "error"
@@ -134,6 +169,19 @@ export interface PluginClient {
       }): Promise<Uint8Array>
     }
   }
+  readonly file?: {
+    read(input: { readonly path: string; readonly location?: LocationRef }): Promise<Uint8Array>
+    find(input: {
+      readonly query: string
+      readonly type?: "file" | "directory"
+      readonly limit?: number
+      readonly location?: LocationRef
+    }): Promise<{ readonly data: readonly FileSystemEntry[] }>
+    list(input?: {
+      readonly path?: string
+      readonly location?: LocationRef
+    }): Promise<{ readonly data: readonly FileSystemEntry[] }>
+  }
   readonly session: {
     prompt(input: { readonly sessionID: string; readonly text: string }): Promise<unknown>
   }
@@ -180,6 +228,7 @@ export interface PluginContext {
     }
     readonly dialog?: {
       clear(): void
+      select?<Value>(options: DialogSelectOptions<Value>): Promise<Value | undefined>
     }
     readonly router?: {
       current(): Route
