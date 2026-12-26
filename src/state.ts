@@ -1,8 +1,43 @@
-import { createSignal } from "solid-js"
+import { batch, createSignal } from "solid-js"
+import { PLUGIN_ID } from "./server.ts"
 import type { ArtifactStore } from "./store.ts"
-import type { ArtifactInfo, PluginContext, WorkspaceFileInfo } from "./types.ts"
+import type { ArtifactInfo, PluginContext, Route, WorkspaceFileInfo } from "./types.ts"
 
 export const ARTIFACTS_PANEL_NAME = "artifacts"
+
+/** Check whether `route` is this plugin's fullscreen fallback route. */
+export function isOwnPluginRoute(route: Route | undefined): boolean {
+  return route?.type === "plugin" && route.id === PLUGIN_ID && route.name === ARTIFACTS_PANEL_NAME
+}
+
+/** Extract a safe return route from fallback route data, defaulting to `{ type: "home" }`. */
+export function extractReturnRoute(data: Record<string, unknown> | undefined): Route {
+  const candidate = data?.returnRoute
+  if (candidate && typeof candidate === "object") {
+    const rec = candidate as Record<string, unknown>
+    if (rec.type === "home") return { type: "home" }
+    if (rec.type === "session" && typeof rec.sessionID === "string") {
+      return { type: "session", sessionID: rec.sessionID }
+    }
+    if (rec.type === "plugin" && typeof rec.id === "string" && typeof rec.name === "string") {
+      const routeData =
+        rec.data && typeof rec.data === "object" ? { ...(rec.data as Record<string, unknown>) } : undefined
+      return { type: "plugin", id: rec.id, name: rec.name, ...(routeData ? { data: routeData } : {}) }
+    }
+  }
+  return { type: "home" }
+}
+
+function toReturnRoute(route: Route | undefined): Route {
+  if (!route || route.type === "home") return { type: "home" }
+  if (route.type === "session") return { type: "session", sessionID: route.sessionID }
+  return {
+    type: "plugin",
+    id: route.id,
+    name: route.name,
+    ...(route.data ? { data: { ...route.data } } : {}),
+  }
+}
 
 export interface ArtifactSelection {
   readonly selectedArtifactId: () => string | undefined
@@ -12,6 +47,7 @@ export interface ArtifactSelection {
   selectArtifact(artifact: ArtifactInfo, entryPath?: string): Promise<void>
   setSelectedFile(file: WorkspaceFileInfo | undefined): void
   openPanel(): boolean
+  closePanel(): void
   openArtifact(artifact: ArtifactInfo, entryPath?: string): Promise<boolean>
   openFile(file: WorkspaceFileInfo): boolean
 }
@@ -42,24 +78,58 @@ export function createArtifactSelection(context: PluginContext, store: ArtifactS
   }
 
   const openPanel = (): boolean => {
+    if (context.ui.panel.open(ARTIFACTS_PANEL_NAME, { presentation: "fullscreen" })) {
+      context.ui.dialog?.clear()
+      return true
+    }
+    const router = context.ui.router
+    if (!router?.navigate) {
+      context.ui.toast.show({
+        message: "Open a session to use the viewer panel",
+        variant: "info",
+      })
+      return false
+    }
     context.ui.dialog?.clear()
-    return context.ui.panel.open(ARTIFACTS_PANEL_NAME, { presentation: "fullscreen" })
+    const current = router.current()
+    if (isOwnPluginRoute(current)) return true
+    router.navigate({
+      type: "plugin",
+      name: ARTIFACTS_PANEL_NAME,
+      data: { returnRoute: toReturnRoute(current) },
+    })
+    return true
+  }
+
+  const closePanel = (): void => {
+    const route = context.ui.router?.current()
+    if (isOwnPluginRoute(route)) {
+      context.ui.router?.navigate?.(extractReturnRoute(route?.type === "plugin" ? route.data : undefined))
+      return
+    }
+    context.ui.panel.close()
   }
 
   const openArtifact = async (artifact: ArtifactInfo, entryPath?: string): Promise<boolean> => {
-    applySelection(artifact, entryPath)
-    const opened = openPanel()
+    const opened = batch(() => {
+      if (!openPanel()) return false
+      applySelection(artifact, entryPath)
+      return true
+    })
+    if (!opened) return false
     await store.loadContent(artifact.id)
-    return opened
+    return true
   }
 
-  const openFile = (file: WorkspaceFileInfo): boolean => {
-    setSelectedArtifactId(undefined)
-    setSelectedEntryPath(undefined)
-    store.setTrackedArtifactID(undefined)
-    setSelectedFile(file)
-    return openPanel()
-  }
+  const openFile = (file: WorkspaceFileInfo): boolean =>
+    batch(() => {
+      if (!openPanel()) return false
+      setSelectedArtifactId(undefined)
+      setSelectedEntryPath(undefined)
+      store.setTrackedArtifactID(undefined)
+      setSelectedFile(file)
+      return true
+    })
 
   return {
     selectedArtifactId,
@@ -69,6 +139,7 @@ export function createArtifactSelection(context: PluginContext, store: ArtifactS
     selectArtifact,
     setSelectedFile,
     openPanel,
+    closePanel,
     openArtifact,
     openFile,
   }

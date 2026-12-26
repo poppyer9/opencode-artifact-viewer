@@ -1,7 +1,9 @@
 import { createSignal, getOwner, onCleanup } from "solid-js"
+import { PLUGIN_ID } from "../../src/server.ts"
 import type {
   ArtifactContent,
   ArtifactInfo,
+  Destination,
   DialogSelectOptions,
   FileSystemEntry,
   KeymapCommand,
@@ -9,6 +11,7 @@ import type {
   PanelInput,
   PanelPresentation,
   PluginContext,
+  PluginPage,
   PluginTheme,
   Route,
   ToastOptions,
@@ -36,6 +39,7 @@ export interface FakeContextHandle {
   readonly toasts: ToastOptions[]
   readonly prompts: Array<{ sessionID: string; text: string }>
   readonly slots: Map<string, Array<(input: unknown) => unknown>>
+  readonly routes: Map<string, PluginPage["render"]>
   readonly layers: Array<() => KeymapLayer>
   readonly calls: {
     list: Array<{ sessionID?: string; provider?: string } | undefined>
@@ -123,6 +127,7 @@ export function createFakeContext(init: FakeContextOptions = {}): FakeContextHan
   const sessionRoots = new Map<string, string>(Object.entries(init.sessionRoots ?? {}))
   const listeners = new Map<string, Set<(event: unknown) => void>>()
   const slots = new Map<string, Array<(input: unknown) => unknown>>()
+  const routes = new Map<string, PluginPage["render"]>()
   const layers: Array<() => KeymapLayer> = []
   const toasts: ToastOptions[] = []
   const prompts: Array<{ sessionID: string; text: string }> = []
@@ -266,9 +271,11 @@ export function createFakeContext(init: FakeContextOptions = {}): FakeContextHan
       },
       panel: {
         open(name, options) {
+          const route = routeOverride() ?? { type: "session", sessionID: activeSession() }
+          if (route.type !== "session") return false
           setPanelState({
             name,
-            sessionID: activeSession(),
+            sessionID: route.sessionID,
             presentation: options?.presentation ?? "panel",
           })
           return true
@@ -293,6 +300,20 @@ export function createFakeContext(init: FakeContextOptions = {}): FakeContextHan
             }),
       },
       router: {
+        register(page) {
+          routes.set(page.name, page.render)
+          return () => {
+            if (routes.get(page.name) === page.render) routes.delete(page.name)
+          }
+        },
+        navigate(destination: Destination) {
+          if (destination.type === "plugin") {
+            const id = "id" in destination ? destination.id : PLUGIN_ID
+            setRouteOverride({ ...destination, id })
+            return
+          }
+          setRouteOverride(destination)
+        },
         current() {
           return routeOverride() ?? { type: "session", sessionID: activeSession() }
         },
@@ -338,6 +359,7 @@ export function createFakeContext(init: FakeContextOptions = {}): FakeContextHan
     toasts,
     prompts,
     slots,
+    routes,
     layers,
     calls,
     setArtifacts(next) {

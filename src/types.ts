@@ -199,6 +199,13 @@ export type Route =
       readonly data?: Record<string, unknown>
     }
 
+export type Destination = Route | Omit<Extract<Route, { readonly type: "plugin" }>, "id">
+
+export interface PluginPage {
+  readonly name: string
+  readonly render: (input: { readonly data?: Record<string, unknown> }) => unknown
+}
+
 export interface PluginContext {
   readonly options: Readonly<Record<string, unknown>>
   readonly location?: LocationRef
@@ -233,6 +240,8 @@ export interface PluginContext {
       select?<Value>(options: DialogSelectOptions<Value>): Promise<Value | undefined>
     }
     readonly router?: {
+      register?(page: PluginPage): () => void
+      navigate?(destination: Destination): void
       current(): Route
     }
     slot(claim: {

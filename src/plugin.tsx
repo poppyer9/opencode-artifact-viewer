@@ -1,17 +1,82 @@
 /** @jsxImportSource @opentui/solid */
+import { useTerminalDimensions } from "@opentui/solid"
 import { Show } from "solid-js"
 import { ArtifactCommands } from "./commands.ts"
-import { createCommentStore } from "./comments.ts"
+import { createCommentStore, type CommentStore } from "./comments.ts"
 import { parseOptions } from "./options.ts"
 import { createPlannotatorDetector, type ReviewerDeps } from "./reviewers.ts"
 import { PLUGIN_ID, PLUGIN_VERSION } from "./server.ts"
 import { ArtifactSidebar } from "./sidebar.tsx"
-import { ARTIFACTS_PANEL_NAME, createArtifactSelection, createReviewerStatusTracker } from "./state.ts"
-import { createArtifactStore } from "./store.ts"
-import type { PanelInput, PluginContext } from "./types.ts"
+import {
+  ARTIFACTS_PANEL_NAME,
+  createArtifactSelection,
+  createReviewerStatusTracker,
+  extractReturnRoute,
+  type ArtifactSelection,
+  type ReviewerStatusTracker,
+} from "./state.ts"
+import { createArtifactStore, type ArtifactStore } from "./store.ts"
+import type { ArtifactsPluginOptions, PanelInput, PluginContext } from "./types.ts"
 import { ViewerPanel } from "./viewer-panel.tsx"
 
 export { PLUGIN_ID, PLUGIN_VERSION }
+
+function ArtifactRouteView(props: {
+  readonly context: PluginContext
+  readonly options: ArtifactsPluginOptions
+  readonly store: ArtifactStore
+  readonly selection: ArtifactSelection
+  readonly data?: Record<string, unknown>
+  readonly plannotatorCommand: string | false
+  readonly inFlightReviews: Set<string>
+  readonly reviewerStatus: ReviewerStatusTracker
+  readonly commentStore: CommentStore
+  readonly reviewerDeps?: ReviewerDeps
+}) {
+  const dimensions = useTerminalDimensions()
+  const returnRoute = () => extractReturnRoute(props.data)
+  const panel: PanelInput = {
+    name: ARTIFACTS_PANEL_NAME,
+    get sessionID() {
+      const back = returnRoute()
+      return back.type === "session" ? back.sessionID : ""
+    },
+    get width() {
+      return dimensions().width
+    },
+    presentation: "fullscreen",
+    focused: true,
+    focus() {},
+    close() {
+      props.context.ui.router?.navigate?.(returnRoute())
+    },
+    toggleFullscreen() {},
+  }
+
+  return (
+    <box
+      position="absolute"
+      zIndex={2500}
+      left={0}
+      top={0}
+      width={dimensions().width}
+      height={dimensions().height}
+    >
+      <ViewerPanel
+        context={props.context}
+        options={props.options}
+        store={props.store}
+        selection={props.selection}
+        panel={panel}
+        plannotatorCommand={props.plannotatorCommand}
+        inFlightReviews={props.inFlightReviews}
+        reviewerStatus={props.reviewerStatus}
+        commentStore={props.commentStore}
+        reviewerDeps={props.reviewerDeps}
+      />
+    </box>
+  )
+}
 
 /** OpenCode v2 TUI plugin entrypoint (`exports["./tui"]`). */
 export const setup = (context: PluginContext, reviewerDeps?: ReviewerDeps) => {
@@ -64,6 +129,28 @@ export const setup = (context: PluginContext, reviewerDeps?: ReviewerDeps) => {
       ),
     }),
   )
+
+  if (context.ui.router?.register) {
+    cleanups.push(
+      context.ui.router.register({
+        name: ARTIFACTS_PANEL_NAME,
+        render: ({ data }) => (
+          <ArtifactRouteView
+            context={context}
+            options={options}
+            store={store}
+            selection={selection}
+            data={data}
+            plannotatorCommand={plannotatorCommand}
+            inFlightReviews={inFlightReviews}
+            reviewerStatus={reviewerStatus}
+            commentStore={commentStore}
+            reviewerDeps={reviewerDeps}
+          />
+        ),
+      }),
+    )
+  }
 
   cleanups.push(
     context.ui.slot({

@@ -49,8 +49,16 @@ async function mountViewerHost(fake: ReturnType<typeof createFakeContext>, size 
     () => [
       appSlot!({}) as never,
       (() => {
-        const panel = fake.panelInput()
-        return (panel ? panelSlot!(panel) : null) as never
+        const route = fake.context.ui.router?.current()
+        if (route?.type === "plugin") {
+          const renderRoute = fake.routes.get(route.name)
+          return (renderRoute ? renderRoute({ data: route.data }) : null) as never
+        }
+        if (route?.type === "session") {
+          const panel = fake.panelInput()
+          return (panel ? panelSlot!(panel) : null) as never
+        }
+        return null as never
       }) as never,
     ],
     size,
@@ -355,6 +363,89 @@ describe("/review workspace file review", () => {
       { message: 'Failed to open "docs/SPEC.md": 503 Service Unavailable', variant: "error" },
     ])
 
+    await view.dispose()
+    await cleanup?.()
+  })
+
+  test("opens /review in a fullscreen plugin route on the home screen and returns to home on close", async () => {
+    const fake = createFakeContext({
+      directory: "/repo",
+      files: {
+        "docs/HOME.md": "# Home Review\n\nOpened from new session screen.\n",
+        "docs/SECOND.md": "# Second File\n\nSwitched while on fallback route.\n",
+      },
+      dialogSelect: async () => "docs/HOME.md" as never,
+    })
+    fake.setRoute({ type: "home" })
+    const cleanup = await plugin.setup(fake.context)
+    const view = await mountViewerHost(fake)
+    const reviewCmd = fake.getCommands().find((c) => c.id === "artifacts.review")!
+
+    await reviewCmd.run("")
+    expect(fake.panelInput()).toBeUndefined()
+    expect(fake.context.ui.router?.current()).toEqual({
+      type: "plugin",
+      id: "opencode-artifact-viewer",
+      name: "artifacts",
+      data: { returnRoute: { type: "home" } },
+    })
+    const frame = await waitForRendered(view, (f) => f.includes("Opened from new session screen."))
+    expect(frame).toContain("docs/HOME.md")
+    expect(frame).toContain("[File]")
+
+    // Opening another file while already on the fallback route must keep returnRoute as home
+    await reviewCmd.run("docs/SECOND.md")
+    await waitForRendered(view, (f) => f.includes("Switched while on fallback route."))
+    expect(fake.context.ui.router?.current()).toEqual({
+      type: "plugin",
+      id: "opencode-artifact-viewer",
+      name: "artifacts",
+      data: { returnRoute: { type: "home" } },
+    })
+
+    // Closing navigates back to home
+    await fake.triggerKey("q")
+    await view.waitFor(() => fake.context.ui.router?.current().type === "home")
+
+    await view.dispose()
+    await cleanup?.()
+  })
+
+  test("toggles /artifact closed on the fallback route and toasts without mutating state when router.navigate is unavailable", async () => {
+    const fake = createFakeContext({ directory: "/repo", artifacts: [] })
+    fake.setRoute({ type: "home" })
+    const cleanup = await plugin.setup(fake.context)
+    const view = await mountViewerHost(fake)
+    const openCmd = fake.getCommands().find((c) => c.id === "artifacts.open")!
+
+    await openCmd.run("")
+    expect(fake.context.ui.router?.current()).toEqual({
+      type: "plugin",
+      id: "opencode-artifact-viewer",
+      name: "artifacts",
+      data: { returnRoute: { type: "home" } },
+    })
+
+    await openCmd.run("")
+    expect(fake.context.ui.router?.current()).toEqual({ type: "home" })
+
+    // Host without router.navigate on home route must toast and avoid clobbering selection
+    const legacy = createFakeContext({
+      directory: "/repo",
+      files: { "docs/HOME.md": "# Legacy\n" },
+    })
+    delete (legacy.context.ui.router as { navigate?: unknown }).navigate
+    legacy.setRoute({ type: "home" })
+    const cleanupLegacy = await plugin.setup(legacy.context)
+    const viewLegacy = await mountViewerHost(legacy)
+
+    await legacy.getCommands().find((c) => c.id === "artifacts.review")!.run("docs/HOME.md")
+    expect(legacy.toasts).toEqual([{ message: "Open a session to use the viewer panel", variant: "info" }])
+    expect(legacy.panelInput()).toBeUndefined()
+    expect(legacy.context.ui.router?.current()).toEqual({ type: "home" })
+
+    await viewLegacy.dispose()
+    await cleanupLegacy?.()
     await view.dispose()
     await cleanup?.()
   })

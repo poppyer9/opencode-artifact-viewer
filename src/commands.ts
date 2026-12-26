@@ -6,7 +6,7 @@ import {
   readWorkspaceFile,
 } from "./file-target.ts"
 import type { ArtifactSelection } from "./state.ts"
-import { ARTIFACTS_PANEL_NAME } from "./state.ts"
+import { ARTIFACTS_PANEL_NAME, isOwnPluginRoute } from "./state.ts"
 import type { ArtifactStore } from "./store.ts"
 import { findArtifact } from "./tree.ts"
 import type { ArtifactsPluginOptions, FileSystemEntry, KeymapCommand, PluginContext } from "./types.ts"
@@ -99,10 +99,10 @@ export function ArtifactCommands(props: {
           if (
             !query &&
             !props.selection.selectedFile() &&
-            current?.name === ARTIFACTS_PANEL_NAME &&
-            (!sessionID || current.sessionID === sessionID)
+            (isOwnPluginRoute(route) ||
+              (current?.name === ARTIFACTS_PANEL_NAME && (!sessionID || current.sessionID === sessionID)))
           ) {
-            props.context.ui.panel.close()
+            props.selection.closePanel()
             return
           }
 
