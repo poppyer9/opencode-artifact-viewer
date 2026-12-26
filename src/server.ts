@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+
 /**
  * OpenCode v2 server-side entry (`exports["."]`).
  *
@@ -8,7 +10,10 @@
 declare const __PLUGIN_VERSION__: string | undefined
 
 export const PLUGIN_ID = "opencode-artifact-viewer"
-export const PLUGIN_VERSION = typeof __PLUGIN_VERSION__ === "string" ? __PLUGIN_VERSION__ : "0.1.1"
+export const PLUGIN_VERSION: string =
+  typeof __PLUGIN_VERSION__ === "string"
+    ? __PLUGIN_VERSION__
+    : (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }).version
 
 export default {
   id: PLUGIN_ID,
