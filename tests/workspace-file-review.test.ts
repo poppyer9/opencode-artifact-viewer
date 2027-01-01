@@ -175,28 +175,26 @@ describe("/review-file workspace file review", () => {
     await reviewCmd.run("docs")
     expect(fake.calls.fileRead.length).toBe(readCountBefore)
 
-    // Missing ui.dialog.select shows usage toast
-    const noDialog = createFakeContext({
-      directory: "/repo",
-      disableDialogSelect: true,
-      files: { "docs/SPEC.md": "# Spec\n" },
-    })
-    const cleanupNoDialog = await plugin.setup(noDialog.context)
-    const viewNoDialog = await mountViewerHost(noDialog)
-    await noDialog.getCommands().find((c) => c.id === "artifacts.review")!.run("")
-    expect(noDialog.toasts).toEqual([{ message: "Usage: /review-file <path or @file>", variant: "info" }])
-
-    // Custom reviewSlash override is reflected in usage toast
-    const customNoDialog = createFakeContext({
-      directory: "/repo",
-      options: { reviewSlash: "/inspect" },
-      disableDialogSelect: true,
-      files: { "docs/SPEC.md": "# Spec\n" },
-    })
-    const cleanupCustomNoDialog = await plugin.setup(customNoDialog.context)
-    const viewCustomNoDialog = await mountViewerHost(customNoDialog)
-    await customNoDialog.getCommands().find((c) => c.id === "artifacts.review")!.run("")
-    expect(customNoDialog.toasts).toEqual([{ message: "Usage: /inspect <path or @file>", variant: "info" }])
+    // Missing ui.dialog.select shows usage toast for default and custom reviewSlash
+    const assertMissingDialogToast = async (options: Record<string, unknown>, expectedSlash: string) => {
+      const ctx = createFakeContext({
+        directory: "/repo",
+        options,
+        disableDialogSelect: true,
+        files: { "docs/SPEC.md": "# Spec\n" },
+      })
+      const stop = await plugin.setup(ctx.context)
+      const host = await mountViewerHost(ctx)
+      try {
+        await ctx.getCommands().find((c) => c.id === "artifacts.review")!.run("")
+        expect(ctx.toasts).toEqual([{ message: `Usage: /${expectedSlash} <path or @file>`, variant: "info" }])
+      } finally {
+        await host.dispose()
+        await stop?.()
+      }
+    }
+    await assertMissingDialogToast({}, "review-file")
+    await assertMissingDialogToast({ reviewSlash: "/inspect" }, "inspect")
 
     // Empty workspace shows info toast
     const emptyWs = createFakeContext({ directory: "/repo", files: {} })
@@ -207,10 +205,6 @@ describe("/review-file workspace file review", () => {
 
     await viewEmpty.dispose()
     await cleanupEmpty?.()
-    await viewCustomNoDialog.dispose()
-    await cleanupCustomNoDialog?.()
-    await viewNoDialog.dispose()
-    await cleanupNoDialog?.()
     await view.dispose()
     await cleanup?.()
   })
