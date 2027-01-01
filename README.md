@@ -5,7 +5,7 @@
 
 Read session artifacts and review any workspace file directly inside OpenCode TUI — with inline comments sent straight back to your agent.
 
-- **Two simple commands**: `/artifact` for session deliverables, `/review` for any project file
+- **Two simple commands**: `/artifact` for session deliverables, `/review-file` for any project file
 - **Auto-hiding sidebar** that stays out of the way when a session has no artifacts
 - **Clean fullscreen reader** for Markdown, code, JSON, HTML, and binary files
 - **Inline review workflow**: quote lines with `c`, review queued notes with `C`, batch-send with `S` — or hand off to [`plannotator`](https://github.com/backnotprop/plannotator) (`o`), `$EDITOR` (`e`), or your browser (`b`)
@@ -22,13 +22,13 @@ When artifacts exist in your session, a compact tree appears in the right sideba
 
 ![Artifact Sidebar](docs/assets/artifact-sidebar.png)
 
-### `/review` — Review Any Workspace File
+### `/review-file` — Review Any Workspace File
 
-Run `/review` to pick a file from a Markdown-first list, or type `/review @` to use OpenCode's fuzzy file finder. Select text, add inline comments, and send everything back to your agent in one shot — even in a session with zero artifacts.
+Run `/review-file` to pick a file from a Markdown-first list, or type `/review-file @` to use OpenCode's fuzzy file finder. Select text, add inline comments, and send everything back to your agent in one shot — even in a session with zero artifacts.
 
-![/review Workspace File Review](docs/assets/review-file.png)
+![/review-file Workspace File Review](docs/assets/review-file.png)
 
-Supported `/review` targets: `@file` mentions, `file://` URIs, Markdown links, plain paths (with optional `:line` or `#Lline` ranges), and fuzzy search keywords.
+Supported `/review-file` targets: `@file` mentions, `file://` URIs, Markdown links, plain paths (with optional `:line` or `#Lline` ranges), and fuzzy search keywords.
 
 ## Install
 
@@ -76,7 +76,7 @@ All options are optional and live on the plugin entry in `cli.json`:
 | `feedbackMode` | `"prompt" \| "clipboard"` | `"prompt"` | Send review feedback to the session or copy to clipboard. |
 | `plannotator` | `string \| false` | `"plannotator"` | Command/path for `plannotator`, or `false` to disable. |
 | `slash` | `string` | `"artifact"` | Rename the `/artifact` command. |
-| `reviewSlash` | `string \| false` | `"review"` | Rename the `/review` command, or `false` to disable. |
+| `reviewSlash` | `string \| false` | `"review-file"` | Rename the `/review-file` command, or `false` to disable. |
 
 ```jsonc
 // ~/.config/opencode/cli.json
@@ -88,7 +88,7 @@ All options are optional and live on the plugin entry in `cli.json`:
         "feedbackMode": "prompt",
         "plannotator": "plannotator",
         "slash": "artifact",
-        "reviewSlash": "review"
+        "reviewSlash": "review-file"
       }
     ]
   ]

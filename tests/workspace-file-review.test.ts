@@ -75,7 +75,7 @@ const artifact = (over: Partial<ArtifactInfo> & { id: string }): ArtifactInfo =>
   ...over,
 })
 
-describe("/review workspace file review", () => {
+describe("/review-file workspace file review", () => {
   test("omits artifacts.review when options.reviewSlash is false", async () => {
     const fake = createFakeContext({ options: { reviewSlash: false, sidebar: false } })
     const cleanup = await plugin.setup(fake.context)
@@ -133,7 +133,7 @@ describe("/review workspace file review", () => {
     await cleanup?.()
   })
 
-  test("empty-arg /review falls back to '.' when empty query returns none, prioritizes .md, and handles select/cancel/missing dialog", async () => {
+  test("empty-arg /review-file falls back to '.' when empty query returns none, prioritizes .md, and handles select/cancel/missing dialog", async () => {
     let selectedOptions: DialogSelectOptions<string> | undefined
     let nextPick: string | undefined = "docs/SPEC.md"
     const fake = createFakeContext({
@@ -184,7 +184,19 @@ describe("/review workspace file review", () => {
     const cleanupNoDialog = await plugin.setup(noDialog.context)
     const viewNoDialog = await mountViewerHost(noDialog)
     await noDialog.getCommands().find((c) => c.id === "artifacts.review")!.run("")
-    expect(noDialog.toasts).toEqual([{ message: "Usage: /review <path or @file>", variant: "info" }])
+    expect(noDialog.toasts).toEqual([{ message: "Usage: /review-file <path or @file>", variant: "info" }])
+
+    // Custom reviewSlash override is reflected in usage toast
+    const customNoDialog = createFakeContext({
+      directory: "/repo",
+      options: { reviewSlash: "/inspect" },
+      disableDialogSelect: true,
+      files: { "docs/SPEC.md": "# Spec\n" },
+    })
+    const cleanupCustomNoDialog = await plugin.setup(customNoDialog.context)
+    const viewCustomNoDialog = await mountViewerHost(customNoDialog)
+    await customNoDialog.getCommands().find((c) => c.id === "artifacts.review")!.run("")
+    expect(customNoDialog.toasts).toEqual([{ message: "Usage: /inspect <path or @file>", variant: "info" }])
 
     // Empty workspace shows info toast
     const emptyWs = createFakeContext({ directory: "/repo", files: {} })
@@ -195,6 +207,8 @@ describe("/review workspace file review", () => {
 
     await viewEmpty.dispose()
     await cleanupEmpty?.()
+    await viewCustomNoDialog.dispose()
+    await cleanupCustomNoDialog?.()
     await viewNoDialog.dispose()
     await cleanupNoDialog?.()
     await view.dispose()
@@ -367,7 +381,7 @@ describe("/review workspace file review", () => {
     await cleanup?.()
   })
 
-  test("opens /review in a fullscreen plugin route on the home screen and returns to home on close", async () => {
+  test("opens /review-file in a fullscreen plugin route on the home screen and returns to home on close", async () => {
     const fake = createFakeContext({
       directory: "/repo",
       files: {
@@ -475,7 +489,7 @@ describe("/review workspace file review", () => {
     await fake.triggerKey("q")
     await view.waitFor(() => fake.panelInput() === undefined)
 
-    // Move to home: /review must NOT send prompt feedback to ses_prev
+    // Move to home: /review-file must NOT send prompt feedback to ses_prev
     fake.setRoute({ type: "home" })
     await reviewCmd.run("docs/HOME.md")
     await waitForRendered(view, (f) => f.includes("No session here."))

@@ -1,6 +1,6 @@
 # Consume Only OpenCode's `/api/experimental/artifacts` Protocol
 
-`opencode-artifact-viewer` fetches all artifact lists, file contents, binary assets, workspace files (for `/review`), and live updates exclusively through OpenCode's official HTTP endpoints — `/api/experimental/artifacts` (`list`, `get`, `view`) and `/api/fs/{find,read}` — and OpenCode SSE events (`artifact.updated`, plus `session.tool.{input.started,success,failed}` as a protocol-only fallback for native OpenCode servers that do not yet emit `artifact.updated` on `artifact_create`/`update`/`delete`) — never by reading local filesystem paths directly (such as `~/.gemini/antigravity-cli/brain/`, `~/.opencode-acp-client/sessions.json`, or raw workspace paths).
+`opencode-artifact-viewer` fetches all artifact lists, file contents, binary assets, workspace files (for `/review-file`), and live updates exclusively through OpenCode's official HTTP endpoints — `/api/experimental/artifacts` (`list`, `get`, `view`) and `/api/fs/{find,read}` — and OpenCode SSE events (`artifact.updated`, plus `session.tool.{input.started,success,failed}` as a protocol-only fallback for native OpenCode servers that do not yet emit `artifact.updated` on `artifact_create`/`update`/`delete`) — never by reading local filesystem paths directly (such as `~/.gemini/antigravity-cli/brain/`, `~/.opencode-acp-client/sessions.json`, or raw workspace paths).
 
 ## Considered Options
 

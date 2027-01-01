@@ -154,7 +154,7 @@ function relativizeToWorkspace(targetPath: string, workspaceDir?: string): strin
 }
 
 /**
- * Normalize a raw `/review` target into either a direct file path or a bare fuzzy query.
+ * Normalize a raw `/review-file` target into either a direct file path or a bare fuzzy query.
  * Supports `@file`, `file://` URIs, Markdown links, quotes/backticks/angle brackets, and line suffixes.
  */
 export function normalizeFileReviewTarget(raw: string, workspaceDir?: string): NormalizedFileTarget | undefined {

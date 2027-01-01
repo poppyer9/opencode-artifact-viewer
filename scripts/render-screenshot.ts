@@ -252,7 +252,7 @@ function createDemoSetup() {
         "# Workspace File Review",
         "",
         "Review any Markdown doc, spec, ADR, or chapter without leaving your",
-        "OpenCode session. Type `/review @` to trigger the fuzzy file finder.",
+        "OpenCode session. Type `/review-file @` to trigger the fuzzy file finder.",
         "",
         "## Review Flow",
         "",
@@ -262,10 +262,10 @@ function createDemoSetup() {
         "- Press `S` to send all feedback straight back to the active session",
         "",
         "```bash",
-        "/review @docs/SPEC.md",
+        "/review-file @docs/SPEC.md",
         "```",
         "",
-        "Or run `/review` with no arguments to pick from a Markdown-first list.",
+        "Or run `/review-file` with no arguments to pick from a Markdown-first list.",
       ].join("\n"),
     },
     contents: {
@@ -281,7 +281,7 @@ function createDemoSetup() {
             "| --- | --- | --- |",
             "| **Artifact Sidebar** | click row | Auto-hiding right sidebar tree |",
             "| **Viewer Panel** | `/artifact` | Fullscreen artifact reader + tree |",
-            "| **File Review** | `/review` | Review any workspace file inline |",
+            "| **File Review** | `/review-file` | Review any workspace file inline |",
             "| **Quick Comment** | `c` / `C` / `S` | Queue & send inline feedback |",
             "| **Plannotator** | `o` | External Mermaid / line review |",
             "",
@@ -424,7 +424,7 @@ async function captureReviewHtml(): Promise<string> {
       view,
       (f) => f.includes("1 comment") && f.includes("General comment on docs/SPEC.md") && f.includes("retry-after"),
     )
-    return frameToHtml(frame, "opencode — /review @docs/SPEC.md")
+    return frameToHtml(frame, "opencode — /review-file @docs/SPEC.md")
   } finally {
     await view.dispose()
     cleanup?.()

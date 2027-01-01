@@ -75,7 +75,7 @@ async function pickWorkspaceFile(
   }
 }
 
-/** Register `/artifact [name]` and `/review [target]` slash commands and command palette entries. */
+/** Register `/artifact [name]` and `/review-file [target]` slash commands and command palette entries. */
 export function ArtifactCommands(props: {
   readonly context: PluginContext
   readonly options: ArtifactsPluginOptions

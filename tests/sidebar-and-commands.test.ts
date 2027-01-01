@@ -35,7 +35,19 @@ describe("/artifact slash command & palette", () => {
     expect(cmds[0]!.slash).toEqual({ name: "deliverable", arguments: true })
     expect(cmds[1]!.palette).toBe(true)
     expect(cmds[1]!.bind).toBe(false)
-    expect(cmds[1]!.slash).toEqual({ name: "review", arguments: true })
+    expect(cmds[1]!.slash).toEqual({ name: "review-file", arguments: true })
+
+    await app.dispose()
+    await cleanup?.()
+  })
+
+  test("registers custom reviewSlash override with leading slash stripped", async () => {
+    const fake = createFakeContext({ options: { reviewSlash: "/inspect", sidebar: false } })
+    const cleanup = await plugin.setup(fake.context)
+    const app = await mountAppSlot(fake)
+
+    const reviewCmd = fake.getCommands().find((c) => c.id === "artifacts.review")
+    expect(reviewCmd?.slash).toEqual({ name: "inspect", arguments: true })
 
     await app.dispose()
     await cleanup?.()

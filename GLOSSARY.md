@@ -9,7 +9,7 @@ A durable deliverable (document, diagram, HTML page, or scratch file) published 
 _Avoid_: Output, attachment, file
 
 **Workspace File**:
-An arbitrary file inside the project workspace (such as a Markdown doc, spec, ADR, or chapter) opened for reading and review through OpenCode's `/api/fs/*` endpoints via `/review`.
+An arbitrary file inside the project workspace (such as a Markdown doc, spec, ADR, or chapter) opened for reading and review through OpenCode's `/api/fs/*` endpoints via `/review-file`.
 _Avoid_: Local path, disk file, artifact
 
 **Artifact Group**:

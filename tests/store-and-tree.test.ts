@@ -25,7 +25,7 @@ describe("parseOptions", () => {
       feedbackMode: "prompt",
       plannotator: "plannotator",
       slash: "artifact",
-      reviewSlash: "review",
+      reviewSlash: "review-file",
     })
 
     expect(
@@ -41,7 +41,7 @@ describe("parseOptions", () => {
       feedbackMode: "prompt",
       plannotator: "plannotator",
       slash: "artifact",
-      reviewSlash: "review",
+      reviewSlash: "review-file",
     })
   })
 

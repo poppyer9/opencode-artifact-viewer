@@ -5,7 +5,7 @@ const DEFAULT_OPTIONS: ArtifactsPluginOptions = {
   feedbackMode: "prompt",
   plannotator: "plannotator",
   slash: "artifact",
-  reviewSlash: "review",
+  reviewSlash: "review-file",
 }
 
 function parseFeedbackMode(value: unknown): FeedbackMode {
